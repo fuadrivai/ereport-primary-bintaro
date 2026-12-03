@@ -148,6 +148,7 @@ function generate_menu($level, $is_wali = false)
 					<li><a href="' . base_url() . 'data_guru"><i class="pe-7s-users"></i><p>Master Teachers</p></a></li>
 					<li><a href="' . base_url() . 'data_siswa"><i class="pe-7s-smile"></i><p>Master Students</p></a></li>
 					<li><a href="' . base_url() . 'data_kelas"><i class="pe-7s-global"></i><p>Master Classes</p></a></li>
+					<li><a href="' . base_url() . 'stakeholder_survey"><i class="pe-7s-note2"></i><p>Stakeholder Survey</p></a></li>
 					<li class="dropdown">
                        <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-expanded="false"><i class="pe-7s-notebook"></i><p>Master P5</p></a>
                         <ul class="dropdown-menu" role="menu" style="
