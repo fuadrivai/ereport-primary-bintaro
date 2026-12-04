@@ -1776,101 +1776,147 @@ class Stakeholder_survey extends CI_Controller
 
     public function mobile_status($nis = null)
     {
-        $this->output->set_content_type('application/json');
         $this->output->set_header('Cache-Control: private, no-store, no-cache, must-revalidate');
         $this->output->set_header('Pragma: no-cache');
-        $student_id = $this->authenticated_student_id();
-        if ($student_id === null) {
-            $this->output->set_output(json_encode(array(
-                'success' => false,
-                'survey_due' => false,
-                'reason' => 'invalid_session',
-                'surveys' => array()
-            )));
-            $this->output->set_status_header(401);
+        $raw_nis = $this->input->get('nis');
+        if (!is_scalar($raw_nis) || trim((string) $raw_nis) === '') {
+            $this->output
+                ->set_status_header(400)
+                ->set_content_type('application/json')
+                ->set_output(json_encode(array(
+                    'success' => false,
+                    'survey_due' => false,
+                    'reason' => 'invalid_nis',
+                    'surveys' => array()
+                )));
             return;
         }
 
-        if ($nis === null) {
-            $nis = $this->input->get('nis');
+        // $student_id = (int) $this->session->userdata($this->sespre . 'konid');
+        // if ($this->session->userdata($this->sespre . 'level') !== 'siswa' || $student_id < 1) {
+        //     $this->output
+        //         ->set_status_header(401)
+        //         ->set_content_type('application/json')
+        //         ->set_output(json_encode(array(
+        //             'success' => false,
+        //             'survey_due' => false,
+        //             'reason' => 'authentication_required',
+        //             'surveys' => array()
+        //         )));
+        //     return;
+        // }
+        $nis = trim((string) $raw_nis);
+        $student = $this->db->select('id')->from('m_siswa')->where('nis', $nis)->get()->row_array();
+        if (!$student) {
+            $this->output->set_status_header(403)->set_content_type('application/json')->set_output(json_encode(array(
+                    'success' => false,
+                    'survey_due' => false,
+                    'reason' => 'nis_session_mismatch',
+                    'surveys' => array()
+                )));
+            return;
         }
-        $nis = is_scalar($nis) ? trim((string) $nis) : '';
+
+        $student_id = $student['id'];
+
+        $student = $this->db
+            ->select('id')
+            ->where('id', $student_id)
+            ->where('nis', $nis)
+            ->get('m_siswa')
+            ->row_array();
+        if (!$student) {
+            $this->output
+                ->set_status_header(403)
+                ->set_content_type('application/json')
+                ->set_output(json_encode(array(
+                    'success' => false,
+                    'survey_due' => false,
+                    'reason' => 'nis_session_mismatch',
+                    'surveys' => array()
+                )));
+            return;
+        }
+
         if (
-            $nis === ''
-            || strlen($nis) > 10
-            || !preg_match('/^[0-9]+(?:\.[0-9]+)*$/D', $nis)
-            || $nis === '0'
+            !$this->db->field_exists('start_date', 'stakeholder_surveys')
+            || !$this->db->field_exists('end_date', 'stakeholder_surveys')
         ) {
-            $this->output->set_output(json_encode(array(
-                'success' => false,
-                'survey_due' => false,
-                'reason' => 'invalid_nis',
-                'surveys' => array()
-            )));
-            $this->output->set_status_header(400);
+            $this->output
+                ->set_status_header(503)
+                ->set_content_type('application/json')
+                ->set_output(json_encode(array(
+                    'success' => false,
+                    'survey_due' => false,
+                    'reason' => 'survey_period_not_configured',
+                    'surveys' => array()
+                )));
             return;
         }
 
-        $student = $this->db->select('id, nis')->where('id', $student_id)->get('m_siswa')->row_array();
-        if (!$student || (string) $student['nis'] !== $nis) {
-            $this->output->set_output(json_encode(array(
-                'success' => false,
-                'survey_due' => false,
-                'reason' => 'nis_session_mismatch',
-                'surveys' => array()
-            )));
-            $this->output->set_status_header(403);
-            return;
-        }
-
-        $active_year = $this->db->where('aktif', 'Y')->get('tahun')->row_array();
-        if (!$active_year) {
-            $this->output->set_output(json_encode(array(
-                'success' => true,
-                'survey_due' => false,
-                'reason' => 'no_active_survey',
-                'surveys' => array()
-            )));
-            return;
-        }
-
-        $surveys = $this->db
-            ->where('tahun_id', (int) $active_year['id'])
-            ->where('is_active', 'Y')
-            ->where('is_mandatory', 'Y')
-            ->order_by('report_type', 'ASC')
-            ->get('stakeholder_surveys')
+        $today = new DateTime('now', new DateTimeZone('Asia/Jakarta'));
+        $today = $today->format('Y-m-d');
+        $active_surveys = $this->db
+            ->select('s.id, s.report_type, t.tahun')
+            ->from('stakeholder_surveys s')
+            ->join('tahun t', 't.id = s.tahun_id')
+            ->where('s.is_active', 'Y')
+            ->where('s.start_date <=', $today)
+            ->where('s.end_date >=', $today)
+            ->order_by('s.start_date', 'ASC')
+            ->order_by('s.id', 'ASC')
+            ->get()
             ->result_array();
-        $in_period = array();
-        $pending = array();
-        foreach ($surveys as $survey) {
-            if (!$this->survey_is_open($survey)) {
+
+        if (empty($active_surveys)) {
+            $this->output
+                ->set_content_type('application/json')
+                ->set_output(json_encode(array(
+                    'success' => true,
+                    'survey_due' => false,
+                    'reason' => 'no_active_survey',
+                    'surveys' => array()
+                )));
+            return;
+        }
+
+        $survey_ids = array_map('intval', array_column($active_surveys, 'id'));
+        $completed_rows = $this->db
+            ->select('survey_id')
+            ->where('student_id', $student_id)
+            ->where('status', 'COMPLETED')
+            ->where_in('survey_id', $survey_ids)
+            ->get('stakeholder_survey_responses')
+            ->result_array();
+        $completed_survey_ids = array();
+        foreach ($completed_rows as $row) {
+            $completed_survey_ids[(int) $row['survey_id']] = true;
+        }
+
+        $pending_surveys = array();
+        foreach ($active_surveys as $survey) {
+            $survey_id = (int) $survey['id'];
+            if (isset($completed_survey_ids[$survey_id])) {
                 continue;
             }
-            $survey_info = array(
-                'id' => (int) $survey['id'],
+
+            $semester = (int) substr((string) $survey['tahun'], -1);
+            $pending_surveys[] = array(
+                'id' => $survey_id,
                 'type' => $survey['report_type'],
-                'semester' => (int) substr((string) $active_year['tahun'], -1),
-                'url' => base_url('stakeholder_survey/form/' . (int) $survey['id'] . '/' . $survey['report_type'] . '/' . $student_id)
+                'semester' => $semester,
+                'url' => base_url('stakeholder_survey/form/' . $survey_id . '/' . $survey['report_type'] . '/' . $student_id)
             );
-            $in_period[] = $survey_info;
-            $class_id = $this->survey->get_student_class_id($student_id, $active_year['tahun']);
-            if (
-                !$this->survey->is_completed((int) $survey['id'], $student_id)
-                || $this->survey->has_unanswered_questions((int) $survey['id'], $student_id, $class_id)
-            ) {
-                $pending[] = $survey_info;
-            }
         }
 
-        $this->output->set_output(json_encode(array(
-            'success' => true,
-            'survey_due' => !empty($pending),
-            'reason' => !empty($pending)
-                ? 'pending_survey'
-                : (!empty($in_period) ? 'already_completed' : 'no_active_survey'),
-            'surveys' => $pending
-        )));
+        $this->output
+            ->set_content_type('application/json')
+            ->set_output(json_encode(array(
+                'success' => true,
+                'survey_due' => !empty($pending_surveys),
+                'reason' => !empty($pending_surveys) ? 'pending_survey' : 'already_completed',
+                'surveys' => $pending_surveys
+            )));
     }
 
     public function check($student_id, $tahun_code, $report_type)
