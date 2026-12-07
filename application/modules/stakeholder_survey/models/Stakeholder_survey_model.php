@@ -123,10 +123,35 @@ class Stakeholder_survey_model extends CI_Model
         return $old_answers;
     }
 
+    public function get_old_comments($survey_id, $student_id)
+    {
+        $response = $this->db
+            ->where('survey_id', (int) $survey_id)
+            ->where('student_id', (int) $student_id)
+            ->get('stakeholder_survey_responses')
+            ->row_array();
+        if (!$response) {
+            return array();
+        }
+
+        $answers = $this->db
+            ->select('question_id, answer_comment')
+            ->where('response_id', (int) $response['id'])
+            ->where('answer_comment IS NOT NULL', null, false)
+            ->get('stakeholder_survey_answers')
+            ->result_array();
+        $comments = array();
+        foreach ($answers as $answer) {
+            $comments[(int) $answer['question_id']] = $answer['answer_comment'];
+        }
+        return $comments;
+    }
+
     public function has_unanswered_questions($survey_id, $student_id, $class_id)
     {
         $questions = $this->get_applicable_questions($survey_id, $class_id);
         $old_answers = $this->get_old_answers($survey_id, $student_id);
+        $old_comments = $this->get_old_comments($survey_id, $student_id);
         $old_matrix_answers = $this->get_old_matrix_answers($survey_id, $student_id);
 
         foreach ($questions as $question) {
@@ -143,6 +168,13 @@ class Stakeholder_survey_model extends CI_Model
 
             $has_answer = array_key_exists($question_id, $old_answers) && trim((string) $old_answers[$question_id]) !== '';
             if ($has_answer) {
+                if (
+                    $question['question_type'] === 'RADIO'
+                    && !empty($question['comment_prompt'])
+                    && empty($old_comments[$question_id])
+                ) {
+                    return true;
+                }
                 continue;
             }
 
@@ -182,7 +214,7 @@ class Stakeholder_survey_model extends CI_Model
         return $answers;
     }
 
-    private function build_response_snapshot($survey, $questions, $answers, $matrix_answers, $context)
+    private function build_response_snapshot($survey, $questions, $answers, $matrix_answers, $comment_answers, $context)
     {
         $snapshot = array(
             'version' => 1,
@@ -205,6 +237,7 @@ class Stakeholder_survey_model extends CI_Model
         foreach ($questions as $question) {
             $question_id = (int) $question['id'];
             $raw_answer = isset($answers[$question_id]) ? (string) $answers[$question_id] : '';
+            $raw_comment = isset($comment_answers[$question_id]) ? (string) $comment_answers[$question_id] : '';
             $display_answers = array();
 
             if ($question['question_type'] === 'RATING_MATRIX') {
@@ -294,6 +327,13 @@ class Stakeholder_survey_model extends CI_Model
                     'label_indonesian' => '',
                     'value' => !empty($selected_labels) ? implode(', ', $selected_labels) : 'Not answered'
                 );
+                if ($question['question_type'] === 'RADIO' && $raw_comment !== '') {
+                    $display_answers[] = array(
+                        'label' => $question['comment_prompt'],
+                        'label_indonesian' => $question['comment_prompt_indonesian'],
+                        'value' => $raw_comment
+                    );
+                }
             } else {
                 $display_answers[] = array(
                     'label' => 'Answer',
@@ -401,7 +441,7 @@ class Stakeholder_survey_model extends CI_Model
         );
     }
 
-    public function save_submission($survey_id, $parent_id, $student_id, $answers, $matrix_answers = array(), $dry_run = false)
+    public function save_submission($survey_id, $parent_id, $student_id, $answers, $matrix_answers = array(), $dry_run = false, $comment_answers = array())
     {
         $survey = $this->db
             ->where('id', (int) $survey_id)
@@ -437,20 +477,37 @@ class Stakeholder_survey_model extends CI_Model
             ->row_array();
 
         $valid_question_ids = array();
+        $questions_by_id = array();
         foreach ($questions as $question) {
-            $valid_question_ids[(int) $question['id']] = true;
+            $question_id = (int) $question['id'];
+            $valid_question_ids[$question_id] = true;
+            $questions_by_id[$question_id] = $question;
         }
-        foreach (array($answers, $matrix_answers) as $posted_answers) {
+        if (!is_array($comment_answers)) {
+            return array('ok' => false, 'error' => 'Invalid reason responses.');
+        }
+        foreach (array($answers, $matrix_answers, $comment_answers) as $posted_answers) {
             foreach (array_keys($posted_answers) as $posted_question_id) {
                 if (!ctype_digit((string) $posted_question_id) || !isset($valid_question_ids[(int) $posted_question_id])) {
                     return array('ok' => false, 'error' => 'The submitted form contains an unknown or unavailable question.');
                 }
             }
         }
+        foreach ($comment_answers as $posted_question_id => $comment) {
+            $question = $questions_by_id[(int) $posted_question_id];
+            if (
+                $question['question_type'] !== 'RADIO'
+                || empty($question['comment_prompt'])
+                || !is_scalar($comment)
+            ) {
+                return array('ok' => false, 'error' => 'Invalid reason response.');
+            }
+        }
 
         $errors = array();
         $clean_answers = array();
         $clean_matrix_answers = array();
+        $clean_comment_answers = array();
 
         foreach ($questions as $question) {
             $question_id = (int) $question['id'];
@@ -563,6 +620,24 @@ class Stakeholder_survey_model extends CI_Model
                     $errors[] = 'Invalid radio option.';
                     continue;
                 }
+                if (!empty($question['comment_prompt'])) {
+                    $raw_comment = isset($comment_answers[$question_id]) ? $comment_answers[$question_id] : '';
+                    if (!is_scalar($raw_comment)) {
+                        $errors[] = 'Invalid reason response.';
+                        continue;
+                    }
+                    $comment = trim((string) $raw_comment);
+                    $comment_limit = !empty($question['max_length']) ? (int) $question['max_length'] : 2000;
+                    if ($comment === '') {
+                        $errors[] = 'Please provide a reason for your radio selection.';
+                        continue;
+                    }
+                    if ($this->text_length($comment) > $comment_limit) {
+                        $errors[] = 'Reason exceeds the character limit of ' . $comment_limit . '.';
+                        continue;
+                    }
+                    $clean_comment_answers[$question_id] = $comment;
+                }
             } elseif ($question['question_type'] === 'ESSAY') {
                 if (!empty($question['max_length']) && $this->text_length($value) > (int) $question['max_length']) {
                     $errors[] = 'Essay answer exceeds the character limit.';
@@ -582,6 +657,7 @@ class Stakeholder_survey_model extends CI_Model
             $questions,
             $clean_answers,
             $clean_matrix_answers,
+            $clean_comment_answers,
             array(
                 'academic_year' => (string) $tahun['tahun'],
                 'tahun_id' => (int) $tahun['id'],
@@ -653,6 +729,7 @@ class Stakeholder_survey_model extends CI_Model
                 'response_id' => $response_id,
                 'question_id' => (int) $question_id,
                 'answer' => $answer,
+                'answer_comment' => isset($clean_comment_answers[$question_id]) ? $clean_comment_answers[$question_id] : null,
                 'created_at' => $now
             ));
         }

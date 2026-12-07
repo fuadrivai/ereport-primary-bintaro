@@ -1034,6 +1034,23 @@ $old_answers = is_array($old_answers) ? $old_answers : array();
             </label>
             <?php endforeach; ?>
           </div>
+          <?php if (!empty($question['comment_prompt'])): ?>
+          <?php $old_comment = isset($old_comment_answers[$question['id']]) ? $old_comment_answers[$question['id']] : ''; ?>
+          <div class="matrix-comment">
+            <label for="q<?= (int) $question['id']; ?>-reason">
+              <?= $escape($question['comment_prompt']); ?>
+              <?php if (!empty($question['comment_prompt_indonesian'])): ?>
+              <small class="indonesian-copy"><?= $escape($question['comment_prompt_indonesian']); ?></small>
+              <?php endif; ?>
+              <small class="optional">Required</small>
+            </label>
+            <textarea id="q<?= (int) $question['id']; ?>-reason"
+              name="comment_answers[<?= (int) $question['id']; ?>]" rows="4"
+              maxlength="<?= !empty($question['max_length']) ? (int) $question['max_length'] : 2000; ?>"
+              placeholder="Explain your choice..." required><?= $escape($old_comment); ?></textarea>
+            <div class="character-count"><span data-character-count>0</span> / <?= !empty($question['max_length']) ? (int) $question['max_length'] : 2000; ?> characters</div>
+          </div>
+          <?php endif; ?>
 
           <?php else: ?>
           <?php $answer = isset($old_answers[$question['id']]) ? $old_answers[$question['id']] : ''; ?>

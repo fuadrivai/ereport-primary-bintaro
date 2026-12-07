@@ -15,6 +15,7 @@
 ### Stakeholder Survey
 - Terapkan secara manual file `database (pilih salahsatu file sql)/stakeholder_survey.sql` ke database target setelah backup. Aplikasi tidak menjalankan migrasi otomatis.
 - Untuk database yang sudah memiliki tabel Stakeholder Survey, terapkan juga `database (pilih salahsatu file sql)/stakeholder_survey_ranked_checkbox.sql` satu kali agar pertanyaan checkbox dapat menyimpan pengaturan ranking.
-- Data contoh pertanyaan MIDTERM MHIS 2026 ada di `database (pilih salahsatu file sql)/stakeholder_survey_midterm_2026_questions.sql`; jalankan satu kali hanya untuk survey ID 1 setelah memastikan survey tersebut belum memiliki response.
+- Untuk database yang sudah memiliki tabel Stakeholder Survey, terapkan `database (pilih salahsatu file sql)/stakeholder_survey_radio_comment.sql` satu kali sebelum deployment agar jawaban RADIO dapat menyimpan alasan essay.
+- Data contoh pertanyaan MIDTERM MHIS 2026 ada di `database (pilih salahsatu file sql)/stakeholder_survey_midterm_2026_questions.sql`; atur `@survey_id` ke ID survey MIDTERM pada database tujuan dan jalankan satu kali setelah memastikan survey tersebut belum memiliki response atau pertanyaan seed sebelumnya.
 - Form survey menggunakan sesi akun siswa yang sudah login dan hanya menerima ID siswa yang terikat ke sesi tersebut. Project ini belum memiliki akun atau relasi login orang tua tersendiri; `parent_id` menyimpan ID akun `m_admin` yang terautentikasi.
 - Endpoint pemeriksaan aplikasi mobile: `stakeholder_survey/mobile_status?nis=<NIS>`. NIS hanya dicocokkan dengan sesi aktif, bukan dipakai untuk membuat sesi atau membuktikan autentikasi.

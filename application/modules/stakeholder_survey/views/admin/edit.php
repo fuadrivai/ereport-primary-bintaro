@@ -343,11 +343,11 @@
             </div>
           </div>
           <div class="form-group" id="matrix_comment_prompt">
-            <label class="col-sm-3">Comment prompt</label>
+            <label class="col-sm-3" id="comment_prompt_label">Comment prompt</label>
             <div class="col-sm-9">
               <textarea name="comment_prompt" id="comment_prompt" class="form-control" placeholder="Comment question in English"></textarea>
               <textarea name="comment_prompt_indonesian" id="comment_prompt_indonesian" class="form-control" style="margin-top:6px;" placeholder="Pertanyaan komentar dalam Bahasa Indonesia"></textarea>
-              <small class="help-block">The comment is optional for respondents.</small>
+              <small class="help-block" id="comment_prompt_help">The comment is optional for respondents.</small>
             </div>
           </div>
           <div class="form-group"><label class="col-sm-3">Target Classes</label>
@@ -513,14 +513,19 @@
     $('#rating_labels').toggle(type === 'RATING' || isRatingMatrix);
     $('#rating_scale_field').toggle(type === 'RATING');
     $('#matrix_items').toggle(isRatingMatrix);
-    $('#essay_limit').toggle(type === 'ESSAY' || isRatingMatrix);
-    $('#essay_limit_label').text(isRatingMatrix ? 'Max Comment Characters' : 'Max Characters');
+    $('#essay_limit').toggle(type === 'ESSAY' || isRatingMatrix || type === 'RADIO');
+    $('#essay_limit_label').text(isRatingMatrix ? 'Max Comment Characters' : (type === 'RADIO' ? 'Max Reason Characters' : 'Max Characters'));
     $('#checkbox_limits').toggle(type === 'CHECKBOX');
     $('#checkbox_ranked').toggle(type === 'CHECKBOX');
     if (type !== 'CHECKBOX') {
       $('#is_ranked').prop('checked', false);
     }
-    $('#matrix_comment_prompt').toggle(isRatingMatrix);
+    var hasRadioReason = type === 'RADIO';
+    $('#matrix_comment_prompt').toggle(isRatingMatrix || hasRadioReason);
+    $('#comment_prompt_label').text(hasRadioReason ? 'Reason prompt' : 'Comment prompt');
+    $('#comment_prompt_help').text(hasRadioReason
+      ? 'When a reason prompt is set, respondents must explain their radio selection.'
+      : 'The comment is optional for respondents.');
   }
 
   function updateRatingLabelFields(labels, labelsIndonesian) {

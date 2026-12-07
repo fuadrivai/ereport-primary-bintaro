@@ -104,6 +104,7 @@ CREATE TABLE IF NOT EXISTS stakeholder_survey_answers (
   response_id INT UNSIGNED NOT NULL,
   question_id INT UNSIGNED NOT NULL,
   answer TEXT NOT NULL,
+  answer_comment TEXT NULL,
   created_at DATETIME NOT NULL,
   PRIMARY KEY (id),
   UNIQUE KEY uq_response_question (response_id, question_id),

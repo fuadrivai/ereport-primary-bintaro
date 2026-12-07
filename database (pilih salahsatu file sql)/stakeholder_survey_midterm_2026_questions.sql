@@ -1,5 +1,6 @@
 -- Run once only, after verifying the target MIDTERM survey exists and has no responses.
 -- Apply stakeholder_survey_ranked_checkbox.sql before running this seed.
+-- Apply stakeholder_survey_radio_comment.sql before collecting RADIO reason responses.
 -- Replace this with the survey ID from the target database (IDs may differ by environment).
 SET @survey_id = 1;
 SET @now = NOW();
@@ -114,9 +115,17 @@ INSERT INTO stakeholder_survey_question_options (question_id, option_label, opti
 (@question_id, 'Cost relative to value received', 'Biaya dibandingkan dengan manfaat yang diterima', 7, @now, @now);
 
 INSERT INTO stakeholder_survey_questions
-(survey_id, question, question_indonesian, question_type, is_required, sort_order, is_active, is_ranked, created_at, updated_at)
+(survey_id, question, question_indonesian, comment_prompt, comment_prompt_indonesian, question_type, is_required, sort_order, is_active, is_ranked, created_at, updated_at)
 VALUES
-(@survey_id, 'How likely are you to enrol your child at the next level at MHIS? What is the main reason for your answer?', 'Seberapa besar kemungkinan Ayah/Bunda mendaftarkan Ananda di level selanjutnya di MHIS? Hal apa yang melatarbelakangi jawaban tersebut?', 'ESSAY', 'Y', 9, 'Y', 'N', @now, @now);
+(@survey_id, 'How likely are you to enrol your child at the next level at MHIS?', 'Seberapa besar kemungkinan Ayah/Bunda mendaftarkan Ananda di level selanjutnya di MHIS?', 'What is the main reason for your answer?', 'Apa alasan utama dari jawaban Ayah/Bunda?', 'RADIO', 'Y', 9, 'Y', 'N', @now, @now);
+SET @question_id = LAST_INSERT_ID();
+INSERT INTO stakeholder_survey_question_options (question_id, option_label, option_label_indonesian, sort_order, created_at, updated_at) VALUES
+(@question_id, 'Definitely', 'Sangat mungkin', 0, @now, @now),
+(@question_id, 'Probably', 'Mungkin', 1, @now, @now),
+(@question_id, 'Not sure', 'Belum yakin', 2, @now, @now),
+(@question_id, 'Probably not', 'Kemungkinan tidak', 3, @now, @now),
+(@question_id, 'No', 'Tidak', 4, @now, @now),
+(@question_id, 'Not applicable (final level)', 'Tidak berlaku (tingkat akhir)', 5, @now, @now);
 
 INSERT INTO stakeholder_survey_questions
 (survey_id, question, question_indonesian, question_type, is_required, sort_order, is_active, is_ranked, created_at, updated_at)
