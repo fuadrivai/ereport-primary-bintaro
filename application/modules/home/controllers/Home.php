@@ -82,6 +82,7 @@ public function index() {
         $this->load->view("template_utama", $this->d);
     }
     public function get_low_completable_teachers() {
+        release_session_lock();
         header('Content-Type: application/json');
 
         if ($this->d['admlevel'] != "admin") {
@@ -178,6 +179,7 @@ public function index() {
         echo json_encode(['status' => 'success', 'data' => $low_teachers]);
     }
     public function get_low_completion_pct_teachers() {
+        release_session_lock();
         header('Content-Type: application/json');
 
         if ($this->d['admlevel'] != "admin") {

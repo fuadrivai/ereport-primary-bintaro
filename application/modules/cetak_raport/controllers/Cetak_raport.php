@@ -157,6 +157,7 @@ class Cetak_raport extends CI_Controller
 
     public function cetak($id_siswa, $tasm)
     {
+        release_session_lock();
         ob_start();
         $d = array();
 
@@ -989,6 +990,7 @@ class Cetak_raport extends CI_Controller
     }
     public function cetak_sd($id_siswa, $tasm)
     {
+        release_session_lock();
         ob_start();
         $d = array();
         ini_set('display_errors', 0);
@@ -1865,6 +1867,7 @@ class Cetak_raport extends CI_Controller
     }
     public function cetak_projek($id_siswa, $tasm)
     {
+        release_session_lock();
         ob_start();
         $d = array();
         ini_set('display_errors', 0);
@@ -2130,6 +2133,7 @@ class Cetak_raport extends CI_Controller
     }
     public function cetak_mh($id_siswa, $tasm)
     {
+        release_session_lock();
         ob_start();
         $d = array();
 
@@ -3181,6 +3185,7 @@ class Cetak_raport extends CI_Controller
     public function index()
     {
 
+        release_session_lock();
         $wali = $this->session->userdata($this->sespre . "walikelas");
 
         $this->d['siswa_kelas'] = $this->db->query("SELECT a.id_siswa, b.nama, c.tingkat
@@ -3537,6 +3542,7 @@ class Cetak_raport extends CI_Controller
 
     private function _process_kunci_rapor($id_siswa, $tasm)
     {
+        release_session_lock();
         $semester = substr($tasm, 4, 1);
         $ta = (substr($tasm, 0, 4)) . "/" . (substr($tasm, 0, 4) + 1);
         $tahun = substr($tasm, 0, 4);
@@ -3720,6 +3726,7 @@ class Cetak_raport extends CI_Controller
 
     public function kunci_rapor($id_siswa, $tasm)
     {
+        release_session_lock();
         $this->_process_kunci_rapor($id_siswa, $tasm);
         $this->db->query("INSERT INTO t_pdf_queue (id_siswa, tasm, status) VALUES ('" . $this->db->escape_str($id_siswa) . "', '" . $this->db->escape_str($tasm) . "', 'pending')");
         redirect('cetak_raport');
@@ -3727,6 +3734,7 @@ class Cetak_raport extends CI_Controller
 
     public function bulk_kunci_rapor($id_kelas, $tasm)
     {
+        release_session_lock();
         $ta = substr($tasm, 0, 4);
         
         // Get all students in the class

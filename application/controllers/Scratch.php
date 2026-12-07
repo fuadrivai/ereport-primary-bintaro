@@ -9,6 +9,7 @@ class Scratch extends CI_Controller {
     }
 
     public function get_student_completable() {
+        release_session_lock();
         header('Content-Type: application/json');
 
         $cache_file = APPPATH . 'cache/student_completable_cache.json';
