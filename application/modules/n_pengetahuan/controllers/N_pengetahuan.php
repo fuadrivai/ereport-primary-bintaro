@@ -1034,15 +1034,19 @@ public function import_from_agilix($bawa){
                         'Alternative Assessment', 'Practical Test Score', 'Practical Test', 'Performance Task'
                     ];
 
-                    if ($achieved !== '' && !in_array($title, $systemTitles) && !in_array($title, $kd_codes)) {
-                        $achievedVal = floatval($achieved);
-                        $possibleVal = (!empty($possible) && floatval($possible) > 0) ? floatval($possible) : 100;
-                        $scoreNormalized = ($possibleVal > 0) ? round(($achievedVal / $possibleVal) * 100, 2) : $achievedVal;
-
-                        $this->db->query("REPLACE INTO t_nilai_buzz_detail (id_guru_mapel, id_siswa, tasm, item_id, item_title, nilai)
-                                          VALUES (?, ?, ?, ?, ?, ?)", 
-                                          [$id_guru_mapel, $id_siswa, $tasm, $itemId, $title, $scoreNormalized]);
-                        $successCount++;
+                    if (!in_array($title, $systemTitles) && !in_array($title, $kd_codes)) {
+                        $this->save_buzz_assignment_score(
+                            $id_guru_mapel,
+                            $id_siswa,
+                            $tasm,
+                            $itemId,
+                            $title,
+                            $achieved,
+                            $possible
+                        );
+                        if ($achieved !== '') {
+                            $successCount++;
+                        }
                     }
                 }
             }
@@ -1076,15 +1080,7 @@ public function import_from_agilix($bawa){
             }
         }
 
-        // Hitung & simpan agregasi Buzz Assignment (jenis = 'b', bobot 10%)
-        $avgBuzz = $this->db->query("SELECT ROUND(AVG(nilai)) as avg_val 
-                                     FROM t_nilai_buzz_detail 
-                                     WHERE id_guru_mapel = ? AND id_siswa = ? AND tasm = ?", 
-                                     [$id_guru_mapel, $id_siswa, $tasm])->row();
-        if ($avgBuzz && $avgBuzz->avg_val !== null) {
-            $this->db->query("REPLACE INTO t_nilai (id_guru_mapel, tasm, jenis, id_mapel_kd, id_siswa, nilai)
-                              VALUES (?, ?, 'b', ?, ?, ?)", [$id_guru_mapel, $tasm, $id_mapel, $id_siswa, $avgBuzz->avg_val]);
-        }
+        $this->sync_buzz_assignment_average($id_guru_mapel, $id_mapel, $id_siswa, $tasm);
     }
 
     echo json_encode([
@@ -1313,31 +1309,75 @@ private function save_score_from_xml($title, $mp, $siswa_id, $nilai, $itemId = n
             $this->db->query("REPLACE INTO t_nilai (id_guru_mapel, tasm, jenis, id_mapel_kd, id_siswa, nilai) 
                               VALUES (?, ?, 'h', ?, ?, ?)", [$mp['id'], $tasm, $kd->id, $siswa_id, $nilai]);
         } else {
-            // JIKA BUKAN KD dan BUKAN ITEM E-REPORT: Ini adalah Tugas Manual Guru (Buzz Assignment)
-            if (!empty($itemId) && !empty($title)) {
-                $possibleVal = (!empty($possible) && floatval($possible) > 0) ? floatval($possible) : 100;
-                $achievedVal = floatval($nilai);
-                $scoreNormalized = ($possibleVal > 0) ? round(($achievedVal / $possibleVal) * 100, 2) : $achievedVal;
-
-                // 1. Simpan/update detail ke tabel t_nilai_buzz_detail
-                $this->db->query("REPLACE INTO t_nilai_buzz_detail (id_guru_mapel, id_siswa, tasm, item_id, item_title, nilai)
-                                  VALUES (?, ?, ?, ?, ?, ?)", 
-                                  [$mp['id'], $siswa_id, $tasm, $itemId, $title, $scoreNormalized]);
-
-                // 2. Hitung rata-rata terbaru dari t_nilai_buzz_detail untuk siswa & mapel ini
-                $avgBuzz = $this->db->query("SELECT ROUND(AVG(nilai)) as avg_val 
-                                             FROM t_nilai_buzz_detail 
-                                             WHERE id_guru_mapel = ? AND id_siswa = ? AND tasm = ?", 
-                                             [$mp['id'], $siswa_id, $tasm])->row();
-
-                // 3. Update nilai agregasi Buzz Assignment (jenis = 'b') ke t_nilai
-                if ($avgBuzz && $avgBuzz->avg_val !== null) {
-                    $this->db->query("REPLACE INTO t_nilai (id_guru_mapel, tasm, jenis, id_mapel_kd, id_siswa, nilai) 
-                                      VALUES (?, ?, 'b', ?, ?, ?)", 
-                                      [$mp['id'], $tasm, $mp['id_mapel'], $siswa_id, $avgBuzz->avg_val]);
-                }
-            }
+            $this->save_buzz_assignment_score(
+                $mp['id'],
+                $siswa_id,
+                $tasm,
+                $itemId,
+                $title,
+                $nilai,
+                $possible
+            );
+            $this->sync_buzz_assignment_average($mp['id'], $mp['id_mapel'], $siswa_id, $tasm);
         }
+    }
+}
+
+private function save_buzz_assignment_score($id_guru_mapel, $id_siswa, $tasm, $item_id, $item_title, $achieved, $possible)
+{
+    if ($item_id === null || trim((string)$item_id) === '' || trim((string)$item_title) === '') {
+        return;
+    }
+
+    if ($achieved === null || trim((string)$achieved) === '' || !is_numeric($achieved)) {
+        $this->db->query(
+            "DELETE FROM t_nilai_buzz_detail
+             WHERE id_guru_mapel = ? AND id_siswa = ? AND tasm = ? AND item_id = ?",
+            [$id_guru_mapel, $id_siswa, $tasm, $item_id]
+        );
+        return;
+    }
+
+    $possible_value = (is_numeric($possible) && (float)$possible > 0) ? (float)$possible : 100;
+    $score = round(((float)$achieved / $possible_value) * 100, 2);
+
+    if ($score <= 0) {
+        $this->db->query(
+            "DELETE FROM t_nilai_buzz_detail
+             WHERE id_guru_mapel = ? AND id_siswa = ? AND tasm = ? AND item_id = ?",
+            [$id_guru_mapel, $id_siswa, $tasm, $item_id]
+        );
+        return;
+    }
+
+    $this->db->query(
+        "REPLACE INTO t_nilai_buzz_detail (id_guru_mapel, id_siswa, tasm, item_id, item_title, nilai)
+         VALUES (?, ?, ?, ?, ?, ?)",
+        [$id_guru_mapel, $id_siswa, $tasm, $item_id, $item_title, $score]
+    );
+}
+
+private function sync_buzz_assignment_average($id_guru_mapel, $id_mapel, $id_siswa, $tasm)
+{
+    $avg_buzz = $this->db->query(
+        "SELECT ROUND(AVG(nilai)) AS avg_val
+         FROM t_nilai_buzz_detail
+         WHERE id_guru_mapel = ? AND id_siswa = ? AND tasm = ? AND nilai > 0",
+        [$id_guru_mapel, $id_siswa, $tasm]
+    )->row();
+
+    if ($avg_buzz && $avg_buzz->avg_val !== null && (float)$avg_buzz->avg_val > 0) {
+        $this->db->query(
+            "REPLACE INTO t_nilai (id_guru_mapel, tasm, jenis, id_mapel_kd, id_siswa, nilai)
+             VALUES (?, ?, 'b', ?, ?, ?)",
+            [$id_guru_mapel, $tasm, $id_mapel, $id_siswa, $avg_buzz->avg_val]
+        );
+    } else {
+        $this->db->query(
+            "DELETE FROM t_nilai
+             WHERE id_guru_mapel = ? AND tasm = ? AND jenis = 'b' AND id_mapel_kd = ? AND id_siswa = ?",
+            [$id_guru_mapel, $tasm, $id_mapel, $id_siswa]
+        );
     }
 }
   
