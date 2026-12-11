@@ -582,14 +582,6 @@ function get_catatan_mapel($id_siswa, $tasm)
         AND a.tasm = '" . $tasm . "' AND c.kkm !=4")->result_array();
 	return $ambil_nc;
 }
-function get_catatan_guru_primary($id_siswa, $tasm, $id_guru_mapel)
-{
-	$CI2 = &get_instance();
-	return $CI2->db->query(
-		"SELECT nilai AS catatan, nilai_mid AS catatan_mid FROM `t_nilai_cat` WHERE jenis = 'c' AND tasm = ? AND id_siswa = ? AND id_guru_mapel = ?",
-		array($tasm, $id_siswa, $id_guru_mapel)
-	)->row();
-}
 
 
 function get_kkm($table, $id_siswa, $tasm)

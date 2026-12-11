@@ -25,7 +25,7 @@
             </div>
             <div class="content">
                 <ul class="list-group" id="list_kd">
-                    <li class="list-group-item" onclick="return view_kd(<?php echo (int) $detil_mp['id_mapel'].", ".(int) $detil_mp['id_kelas']; ?>,'c');"><a href="javascript:void(0);"><i class="fa fa-chevron-right"></i>  Catatan</a></li>
+                    <li class="list-group-item" onclick="return view_kd(<?php echo $detil_mp['id_mapel'].", ".$detil_mp['id_kelas']; ?>,'c');"><a href="#"><i class="fa fa-chevron-right"></i>  Catatan</a></li>
                 </ul>
             </div>
         </div>
@@ -61,7 +61,7 @@
             <input type="hidden" name="id_guru" id="id_guru" value="<?php echo $detil_mp['id_guru']; ?>">
             <input type="hidden" name="id_mapel" id="id_mapel" value="<?php echo $detil_mp['id_mapel']; ?>">
             <input type="hidden" name="tingkat" id="tingkat" value="<?php echo $detil_mp['tingkat']; ?>">
-            <input type="hidden" name="jenis" id="kd_jenis" value="K">
+            <input type="hidden" name="jenis" id="jenis" value="K">
             <div class="modal-body">
                 <div class="form-group">
                     <label for="nama" class="col-sm-2 control-label">Kode</label>
@@ -86,59 +86,38 @@
     </div><!-- /.modal-dialog -->
 </div><!-- /.modal -->
 <script type="text/javascript">
-    var id_guru_mapel = <?php echo (int) $detil_mp['id']; ?>;
-    $(function() {
+    id_guru_mapel = <?php echo $this->uri->segment(3); ?>;
+    $(document).on("ready", function() {
         view_kd(0,0);
         $('#list_kd li').on('click', function(){
             $('li.active').removeClass('active');
             $(this).addClass('active');
         });
-        $(document).on("submit", "#f_input_nilai", function(e) {
-            e.preventDefault();
-            var $btn = $("#tbSimpan");
-            if ($btn.prop("disabled")) {
-                return false;
-            }
-            var data = $(this).serialize();
+        $("#f_input_nilai").on("submit", function() {
+            var data    = $(this).serialize();
     
             $.ajax({
                 type: "POST",
-                dataType: "json",
                 data: data,
                 url: base_url+"<?php echo $url; ?>/simpan_nilai",
                 beforeSend: function(){
-                    $btn.prop("disabled", true);
+                    $("#tbSimpan").attr("disabled", true);
                 },
                 success: function(r) {
-                    if (r && r.status == "gagal") {
-                        noti("danger", r.data || "Gagal menyimpan data catatan.");
+                    $("#tbSimpan").attr("disabled", false);
+
+                    if (r.status == "gagal") {
+                        noti("danger", r.data);
                     } else {
                         $("#modal_data").modal('hide');
-                        noti("success", (r && r.data) ? r.data : "Data berhasil disimpan");
+                        noti("success", r.data);
+                        pagination("datatabel", base_url+"data_guru/datatable", []);
                     }
-                },
-                error: function(xhr) {
-                    var msg = "Gagal menyimpan data catatan.";
-                    if (xhr && xhr.status === 403) {
-                        msg = "Sesi login berakhir. Silakan login ulang.";
-                    }
-                    noti("danger", msg);
-                },
-                complete: function() {
-                    $btn.prop("disabled", false);
                 }
             });
             return false;
         });
     });
-    function escapeHtml(text) {
-        if (text === null || text === undefined || text === 'undefined') return '';
-        return String(text)
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;');
-    }
     function view_kd(id, kelas, jenis='h') {
         
         if (id == 0 && kelas == 0) {
@@ -148,20 +127,16 @@
             $("#jenis").val(jenis);
             
             $("#load_nilai").html("Loading...");
-            $.getJSON(base_url+"<?php echo $url; ?>/ambil_siswa/"+kelas+"/"+id+"/"+jenis+"?id_guru_mapel="+encodeURIComponent(id_guru_mapel), function(data) {
+            $.getJSON(base_url+"<?php echo $url; ?>/ambil_siswa/"+kelas+"/"+id+"/"+jenis, function(data) {
                 $("#load_nilai").show('slow');
                 html = '<table class="table table-condensed table-bordered"><thead><tr><th width="5%">No</th><th width="15%">Nama</th><th width="35%">Catatan Mid</th><th width="35%">Catatan Final</th></tr></thead><tbody>';
                 var i = 1;
                 $.each(data.data, function(k, v) {
-                    var nilaiMid = escapeHtml(v.nilai_mid);
-                    var nilaiFinal = escapeHtml(v.nilai);
-                    html += '<tr><td>'+i+'</td><td>'+escapeHtml(v.nama)+'</td><td><input name="id_siswa[]" type="hidden" value="'+v.ids+'"><textarea name="nilai_mid[]" class="form-control input-sm">'+nilaiMid+'</textarea></td><td><textarea name="nilai[]" class="form-control input-sm">'+nilaiFinal+'</textarea></td></tr>';
+                    html += '<tr><td>'+i+'</td><td>'+v.nama+'</td><td><input name="id_siswa[]" type="hidden" value="'+v.ids+'"><textarea name="nilai_mid[]" class="form-control input-sm" value="'+v.nilai_mid+'" required>'+v.nilai_mid+'</textarea></td><td><textarea name="nilai[]" class="form-control input-sm" value="'+v.nilai+'" required>'+v.nilai+'</textarea></td></tr>';
                     i++;
                 }); 
-                html += '</tbody></table><p><button type="submit" class="btn btn-success" id="tbSimpan"><i class="fa fa-check"></i> Simpan</button> &nbsp; <a href="javascript:void(0);" onclick="return view_kd(0, 0);" class="btn btn-warning"><i class="fa fa-minus-circle"></i> Batal</a></p>';
+                html += '</tbody></table><p><button type="submit" class="btn btn-success"><i class="fa fa-check"></i> Simpan</button> &nbsp; <a href="#" onclick="return view_kd(0, 0);" class="btn btn-warning"><i class="fa fa-minus-circle"></i> Batal</a></p>';
                 $("#load_nilai").html(html);
-            }).fail(function() {
-                $("#load_nilai").html('<div class="alert alert-danger">Gagal memuat daftar siswa. Silakan muat ulang halaman.</div>');
             });
             
         }

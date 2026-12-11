@@ -356,7 +356,7 @@ class N_catatan_guru extends CI_Controller {
             $strq = "REPLACE INTO t_nilai_cat (tasm, jenis, id_guru_mapel, id_mapel_kd, id_siswa, nilai, nilai_mid) VALUES ";
             $arr_perdata = array();
             foreach ($data as $d) {
-                $arr_perdata[] = "(".$this->db->escape($d['tasm']).", ".$this->db->escape($d['jenis']).", ".$this->db->escape($d['id_guru_mapel']).", ".$this->db->escape($d['id_mapel_kd']).", ".$this->db->escape($d['id_siswa']).", ".$this->db->escape((string)$d['nilai']).", ".$this->db->escape((string)$d['nilai_mid']).")";
+                $arr_perdata[] = "('".$d['tasm']."', '".$d['jenis']."', '".$d['id_guru_mapel']."', '".$d['id_mapel_kd']."', '".$d['id_siswa']."', '".$d['nilai']."', '".$d['nilai_mid']."')";
             }
 
             //j($arr_perdata);
@@ -756,94 +756,71 @@ class N_catatan_guru extends CI_Controller {
     }
     
     public function ambil_siswa($kelas) {
-        $id_kd = (int) $this->uri->segment(4);
+        $id_kd = $this->uri->segment(4);
         $jenis = $this->uri->segment(5);
-        $id_guru_mapel = (int) ($this->input->get('id_guru_mapel') ?: $this->session->userdata('id_guru_mapel'));
+        $id_guru_mapel = $this->session->userdata('id_guru_mapel');
+        $list_data = array();
+        $ambil_nilai = $this->db->query("SELECT
+                                        b.id ids, 
+                                        b.nama nama,
+                                        IFNULL(a.nilai_mid,0) nilai_mid, 
+                                        IFNULL(a.nilai,0) nilai
+                                        FROM m_siswa b 
+                                        INNER JOIN t_nilai_cat a ON a.id_siswa = b.id
+                                        INNER JOIN t_guru_mapel c ON a.id_guru_mapel = c.id
+                                        INNER JOIN t_mapel_kd d ON a.id_mapel_kd = d.id_mapel 
+                                        INNER JOIN m_guru e ON c.id_guru = e.id 
+                                        INNER JOIN m_mapel f ON c.id_mapel = f.id
+                                        INNER JOIN t_kelas_siswa g ON a.id_siswa = g.id_siswa
+                                        INNER JOIN m_kelas h ON g.id_kelas = h.id
+                                        WHERE h.id = $kelas AND a.id_mapel_kd = $id_kd
+                                        AND a.jenis = '$jenis'
+                                        AND a.tasm = '".$this->d['tasm']."'
+                                        group BY b.id
+                                        ")->result_array();
+                
+        
 
-        $list_data = $this->db->query("SELECT
-                                        b.id AS ids,
-                                        b.nama AS nama,
-                                        COALESCE(NULLIF(a.nilai_mid, 'undefined'), '') AS nilai_mid,
-                                        COALESCE(a.nilai, '') AS nilai
-                                        FROM t_kelas_siswa g
-                                        INNER JOIN m_siswa b ON g.id_siswa = b.id
-                                        LEFT JOIN t_nilai_cat a ON a.id_siswa = b.id
-                                            AND a.id_guru_mapel = ?
-                                            AND a.id_mapel_kd = ?
-                                            AND a.jenis = ?
-                                            AND a.tasm = ?
-                                        WHERE g.id_kelas = ?
-                                        AND g.ta = ?
-                                        ORDER BY b.nama ASC", array(
-                                            $id_guru_mapel,
-                                            $id_kd,
-                                            $jenis,
-                                            $this->d['tasm'],
-                                            (int) $kelas,
-                                            $this->d['tahun']
-                                        ))->result_array();
-
+        if (empty($ambil_nilai)) {
+            $list_data = $this->db->query("SELECT 
+                                        b.id ids, b.nama, 0 nilai
+                                        FROM t_kelas_siswa a 
+                                        INNER JOIN m_siswa b ON a.id_siswa = b.id
+                                        WHERE a.id_kelas = $kelas
+                                        AND a.ta = '".$this->d['tahun']."'
+                                        ORDER BY b.nama")->result_array();
+        } else {
+            $list_data = $ambil_nilai;
+        }
+        
+        // echo $this->db->last_query();
+        // exit;
+        
         $d['status'] = "ok";
         $d['data'] = $list_data;
         j($d);
     }
     public function simpan_nilai() {
-        release_session_lock();
         $p = $this->input->post();
-        $id_guru_mapel = (int) ($p['id_guru_mapel'] ?? 0);
-        $id_mapel_kd = (int) ($p['id_mapel_kd'] ?? 0);
-        $jenis = !empty($p['jenis']) ? $p['jenis'] : 'c';
-        $tasm = $this->d['tasm'];
-
-        if ($id_guru_mapel <= 0 || $id_mapel_kd <= 0) {
-            $d['status'] = "gagal";
-            $d['data'] = "Parameter mapel tidak lengkap. Silakan pilih menu Catatan terlebih dahulu.";
-            j($d);
-            return;
-        }
-
-        $nilai_list = isset($p['nilai']) && is_array($p['nilai']) ? $p['nilai'] : array();
-        $nilai_mid_list = isset($p['nilai_mid']) && is_array($p['nilai_mid']) ? $p['nilai_mid'] : array();
-        $id_siswa_list = isset($p['id_siswa']) && is_array($p['id_siswa']) ? $p['id_siswa'] : array();
-
         $jumlah_sudah = 0;
-        foreach ($nilai_list as $i => $s) {
-            if (!isset($id_siswa_list[$i])) {
-                continue;
-            }
-            $id_siswa = (int) $id_siswa_list[$i];
-            $nilai_final = trim((string) $s);
-            $nilai_mid = isset($nilai_mid_list[$i]) ? trim((string) $nilai_mid_list[$i]) : '';
-            if ($nilai_mid === 'undefined') {
-                $nilai_mid = '';
-            }
+        $i = 0;
+        //var_dump($p['nilai']);die();
 
-            $cek = $this->db->query(
-                "SELECT id FROM t_nilai_cat WHERE id_guru_mapel = ? AND id_mapel_kd = ? AND id_siswa = ? AND jenis = ? AND tasm = ?",
-                array($id_guru_mapel, $id_mapel_kd, $id_siswa, $jenis, $tasm)
-            )->num_rows();
+        foreach ($p['nilai'] as $s) {
 
+            $cek = $this->db->query("SELECT id FROM t_nilai_cat WHERE id_guru_mapel = '".$p['id_guru_mapel']."' AND id_mapel_kd = '".$p['id_mapel_kd']."' AND id_siswa = '".$p['id_siswa'][$i]."' AND jenis = '".$p['jenis']."' AND tasm = '".$this->d['tasm']."'")->num_rows();
+            //echo $this->db->last_query();
+            //exit;
             if ($cek > 0) {
-                $jumlah_sudah++;
-                $ok = $this->db->query(
-                    "UPDATE t_nilai_cat SET nilai = ?, nilai_mid = ? WHERE id_guru_mapel = ? AND id_mapel_kd = ? AND id_siswa = ? AND jenis = ? AND tasm = ?",
-                    array($nilai_final, $nilai_mid, $id_guru_mapel, $id_mapel_kd, $id_siswa, $jenis, $tasm)
-                );
+                $jumlah_sudah ++;
+
+                $this->db->query("UPDATE t_nilai_cat SET tasm = '".$this->d['tasm']."', nilai = '$s', nilai_mid = '".$p['nilai_mid'][$i]."' WHERE id_guru_mapel = '".$p['id_guru_mapel']."' AND id_mapel_kd = '".$p['id_mapel_kd']."' AND id_siswa = '".$p['id_siswa'][$i]."' AND jenis = '".$p['jenis']."'");
             } else {
-                $ok = $this->db->query(
-                    "INSERT INTO t_nilai_cat (tasm, jenis, id_guru_mapel, id_mapel_kd, id_siswa, nilai, nilai_mid) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    array($tasm, $jenis, $id_guru_mapel, $id_mapel_kd, $id_siswa, $nilai_final, $nilai_mid)
-                );
+                $this->db->query("INSERT INTO t_nilai_cat (tasm,jenis,id_guru_mapel, id_mapel_kd, id_siswa, nilai, nilai_mid) VALUES ('".$this->d['tasm']."', '".$p['jenis']."', '".$p['id_guru_mapel']."', '".$p['id_mapel_kd']."', '".$p['id_siswa'][$i]."', '".$s."', '".$p['nilai_mid'][$i]."')");
             }
-
-            if (!$ok) {
-                $d['status'] = "gagal";
-                $d['data'] = "Terjadi kesalahan saat menyimpan ke database.";
-                j($d);
-                return;
-            }
+            $i++;
         }
-
+        
         $d['status'] = "ok";
         $d['data'] = "Data berhasil disimpan";
         j($d);

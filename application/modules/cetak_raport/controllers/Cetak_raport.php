@@ -699,7 +699,7 @@ class Cetak_raport extends CI_Controller
             } else {
                 $predikatx = "belum tuntas";
             }
-            $npd = empty($nilai_pengetahuan[$idx]['desk']) ? (empty($catatan_nc[$idx]) ? "-" : $catatan_nc[$idx]) : $nilai_pengetahuan[$idx]['desk'];
+            $npd = empty($nilai_pengetahuan[$idx]['desk']) ? "-" : $nilai_pengetahuan[$idx]['desk'];
             $nka = empty($nilai_keterampilan[$idx]['nilai']) ? "-" : $nilai_keterampilan[$idx]['nilai'];
             $nkp = empty($nilai_keterampilan[$idx]['predikat']) ? "-" : $nilai_keterampilan[$idx]['predikat'];
 
@@ -1041,13 +1041,6 @@ class Cetak_raport extends CI_Controller
                         AND a.tasm = '" . $tasm . "'
                         AND a.jenis IN ('t', 'a', 'p', 'b', 'c')
         ")->result_array();
-        $ambil_nc = $this->db->query("SELECT 
-                        b.id_mapel AS idmapel, a.nilai AS catatan
-                        FROM t_nilai_cat a
-                        INNER JOIN t_guru_mapel b ON a.id_guru_mapel = b.id
-                        WHERE a.id_siswa = ?
-                        AND a.tasm = ?
-                        AND a.jenis = 'c'", array($id_siswa, $tasm))->result_array();
         $ambil_np_submp = $this->db->query("SELECT 
                                     b.id_mapel, c.kd_singkat
                                     FROM t_nilai a
@@ -1107,17 +1100,6 @@ class Cetak_raport extends CI_Controller
                 $array1[$idx]['p'] = $a2['nilai'];
             } else if ($a2['jenis'] == "b") {
                 $array1[$idx]['b'] = $a2['nilai'];
-            }
-        }
-        $catatan_nc = array();
-        foreach ($ambil_nc as $a2) {
-            $idx = $a2['idmapel'];
-            $catatan_guru = trim((string) $a2['catatan']);
-            if ($catatan_guru !== '') {
-                $catatan_nc[$idx] = $catatan_guru;
-                if (isset($array1[$idx])) {
-                    $array1[$idx]['c'] = $catatan_guru;
-                }
             }
         }
 
@@ -1576,7 +1558,7 @@ class Cetak_raport extends CI_Controller
             } else {
                 $predikatx = "belum tuntas";
             }
-            $npd = empty($nilai_pengetahuan[$idx]['desk']) ? (empty($catatan_nc[$idx]) ? "-" : $catatan_nc[$idx]) : $nilai_pengetahuan[$idx]['desk'];
+            $npd = empty($nilai_pengetahuan[$idx]['desk']) ? "-" : $nilai_pengetahuan[$idx]['desk'];
             $nka = empty($nilai_keterampilan[$idx]['nilai']) ? "-" : $nilai_keterampilan[$idx]['nilai'];
             $nkp = empty($nilai_keterampilan[$idx]['predikat']) ? "-" : $nilai_keterampilan[$idx]['predikat'];
 
@@ -1637,7 +1619,7 @@ class Cetak_raport extends CI_Controller
                 $predikatx = "belum tuntas";
             }
 
-            $npd = empty($nilai_pengetahuan[$idx]['desk']) ? (empty($catatan_nc[$idx]) ? "-" : $catatan_nc[$idx]) : $nilai_pengetahuan[$idx]['desk'];
+            $npd = empty($nilai_pengetahuan[$idx]['desk']) ? "-" : $nilai_pengetahuan[$idx]['desk'];
 
 
             $nka = empty($nilai_keterampilan[$idx]['nilai']) ? "-" : $nilai_keterampilan[$idx]['nilai'];
@@ -1702,7 +1684,7 @@ class Cetak_raport extends CI_Controller
                     $predikatx = "belum tuntas";
                 }
 
-                $npd = empty($nilai_pengetahuan[$idx]['desk']) ? (empty($catatan_nc[$idx]) ? "-" : $catatan_nc[$idx]) : $nilai_pengetahuan[$idx]['desk'];
+                $npd = empty($nilai_pengetahuan[$idx]['desk']) ? "-" : $nilai_pengetahuan[$idx]['desk'];
 
                 $nka = empty($nilai_keterampilan[$idx]['nilai']) ? "-" : $nilai_keterampilan[$idx]['nilai'];
                 $nkp = empty($nilai_keterampilan[$idx]['predikat']) ? "-" : $nilai_keterampilan[$idx]['predikat'];
@@ -1765,7 +1747,7 @@ class Cetak_raport extends CI_Controller
                     $predikatx = "belum tuntas";
                 }
 
-                $npd = empty($nilai_pengetahuan[$idx]['desk']) ? (empty($catatan_nc[$idx]) ? "-" : $catatan_nc[$idx]) : $nilai_pengetahuan[$idx]['desk'];
+                $npd = empty($nilai_pengetahuan[$idx]['desk']) ? "-" : $nilai_pengetahuan[$idx]['desk'];
 
                 $nka = empty($nilai_keterampilan[$idx]['nilai']) ? "-" : $nilai_keterampilan[$idx]['nilai'];
                 $nkp = empty($nilai_keterampilan[$idx]['predikat']) ? "-" : $nilai_keterampilan[$idx]['predikat'];
@@ -1827,7 +1809,7 @@ class Cetak_raport extends CI_Controller
                 $predikatx = "belum tuntas";
             }
 
-            $npd = empty($nilai_pengetahuan[$idx]['desk']) ? (empty($catatan_nc[$idx]) ? "-" : $catatan_nc[$idx]) : $nilai_pengetahuan[$idx]['desk'];
+            $npd = empty($nilai_pengetahuan[$idx]['desk']) ? "-" : $nilai_pengetahuan[$idx]['desk'];
 
             $nka = empty($nilai_keterampilan[$idx]['nilai']) ? "-" : $nilai_keterampilan[$idx]['nilai'];
             $nkp = empty($nilai_keterampilan[$idx]['predikat']) ? "-" : $nilai_keterampilan[$idx]['predikat'];
@@ -2807,7 +2789,7 @@ class Cetak_raport extends CI_Controller
             } else {
                 $predikatx = "belum tuntas";
             }
-            $npd = empty($nilai_pengetahuan[$idx]['desk']) ? (empty($catatan_nc[$idx]) ? "-" : $catatan_nc[$idx]) : $nilai_pengetahuan[$idx]['desk'];
+            $npd = empty($nilai_pengetahuan[$idx]['desk']) ? "-" : $nilai_pengetahuan[$idx]['desk'];
             $nka = empty($nilai_keterampilan[$idx]['nilai']) ? "-" : $nilai_keterampilan[$idx]['nilai'];
             $nkp = empty($nilai_keterampilan[$idx]['predikat']) ? "-" : $nilai_keterampilan[$idx]['predikat'];
             $catatan = empty($nilai_keterampilan[$idx]['catatan']) ? "-" : $nilai_keterampilan[$idx]['catatan'];
@@ -3326,20 +3308,15 @@ class Cetak_raport extends CI_Controller
 
             ];
 
-            $catatan_guru = function_exists('get_catatan_guru_primary') ? get_catatan_guru_primary($id_siswa, $tasm, $guru_mapel->id_guru_mapel ?? null) : null;
             $nilai = function_exists('get_catatan_primary') ? get_catatan_primary($id_siswa, $tasm, $guru_mapel->id_guru_mapel ?? null) : null;
-            $catatan_final = trim((string) ($catatan_guru->catatan ?? ""));
-            if ($catatan_final === "") {
-                $catatan_final = trim((string) ($nilai->catatan ?? ""));
-            }
-            if ($catatan_final === "") {
+            if (!empty($nilai) && isset($nilai->catatan) && $nilai->catatan != "") {
+                $pengetahuan['desk'] =  $nilai->catatan;
+            } else {
                 if ($lang_mapel == 'eng') {
                     $pengetahuan['desk'] =  empty($k['c']) ? 'You did ' . str_replace('; ', '. ', implode("; ", $txt_desk)) : $k['c'];
                 } else {
                     $pengetahuan['desk'] =  empty($k['c']) ? 'Kamu telah ' . str_replace('; ', '. ', implode("; ", $txt_desk)) : $k['c'];
                 }
-            } else {
-                $pengetahuan['desk'] = $catatan_final;
             }
 
             $nilai_pengetahuan[] = $pengetahuan;
