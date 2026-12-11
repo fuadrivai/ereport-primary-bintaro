@@ -787,137 +787,27 @@ class Stakeholder_survey extends CI_Controller
         }
 
         $tahun = $this->db->where('id', (int) $survey['tahun_id'])->get('tahun')->row_array();
-        $questions = $this->db->where('survey_id', $survey_id)->where('is_active', 'Y')->order_by('sort_order', 'ASC')->get('stakeholder_survey_questions')->result_array();
-        $completed = $this->db->where('survey_id', $survey_id)->where('status', 'COMPLETED')->get('stakeholder_survey_responses')->result_array();
-        $results = array();
 
-        foreach ($questions as $question) {
-            $row = array('question' => $question, 'total' => 0, 'summary' => array());
-            $answers = $this->db
-                ->join('stakeholder_survey_responses r', 'r.id = a.response_id')
-                ->where('a.question_id', (int) $question['id'])
-                ->where('r.status', 'COMPLETED')
-                ->get('stakeholder_survey_answers a')
-                ->result_array();
-            $row['total'] = count($answers);
+        $raw_tingkat = $this->input->get('tingkat');
+        $raw_class_id = $this->input->get('class_id');
+        $filter_tingkat = is_scalar($raw_tingkat) && ctype_digit((string) $raw_tingkat) && (int) $raw_tingkat > 0
+            ? (int) $raw_tingkat
+            : null;
+        $filter_class_id = is_scalar($raw_class_id) && ctype_digit((string) $raw_class_id) && (int) $raw_class_id > 0
+            ? (int) $raw_class_id
+            : null;
 
-            if ($question['question_type'] === 'RATING_MATRIX') {
-                $options = $this->db->where('question_id', (int) $question['id'])->order_by('sort_order', 'ASC')->get('stakeholder_survey_question_options')->result_array();
-                $items = $this->db->where('question_id', (int) $question['id'])->order_by('sort_order', 'ASC')->get('stakeholder_survey_question_items')->result_array();
-                $item_summaries = array();
-                $response_ids = array();
-                foreach ($items as $item) {
-                    $matrix_answers = $this->db
-                        ->select('ma.response_id, ma.rating_value')
-                        ->from('stakeholder_survey_matrix_answers ma')
-                        ->join('stakeholder_survey_responses r', 'r.id = ma.response_id')
-                        ->where('ma.question_item_id', (int) $item['id'])
-                        ->where('r.status', 'COMPLETED')
-                        ->get()
-                        ->result_array();
-                    $distribution = array();
-                    foreach ($options as $index => $option) {
-                        $distribution[$index + 1] = 0;
-                    }
-                    $sum = 0;
-                    $valid_count = 0;
-                    foreach ($matrix_answers as $matrix_answer) {
-                        $rating = (int) $matrix_answer['rating_value'];
-                        if (isset($distribution[$rating])) {
-                            $distribution[$rating]++;
-                            $sum += $rating;
-                            $valid_count++;
-                            $response_ids[(int) $matrix_answer['response_id']] = true;
-                        }
-                    }
-                    $item_summaries[] = array(
-                        'item' => $item,
-                        'distribution' => $distribution,
-                        'average' => $valid_count > 0 ? round($sum / $valid_count, 2) : 0,
-                        'total' => $valid_count
-                    );
-                }
-                foreach ($answers as $answer) {
-                    $response_ids[(int) $answer['response_id']] = true;
-                }
-                $row['total'] = count($response_ids);
-                $row['summary'] = array(
-                    'items' => $item_summaries,
-                    'options' => $options,
-                    'comments' => array_column($answers, 'answer')
-                );
-            } elseif ($question['question_type'] === 'RATING') {
-                $options = $this->db->where('question_id', (int) $question['id'])->order_by('sort_order', 'ASC')->get('stakeholder_survey_question_options')->result_array();
-                $distribution = array();
-                foreach ($options as $index => $option) {
-                    $distribution[$index + 1] = 0;
-                }
-                $sum = 0;
-                $valid_count = 0;
-                foreach ($answers as $answer) {
-                    $value = (int) $answer['answer'];
-                    if (isset($distribution[$value])) {
-                        $distribution[$value]++;
-                        $sum += $value;
-                        $valid_count++;
-                    }
-                }
-                $labels = array();
-                $labels_indonesian = array();
-                foreach ($options as $index => $option) {
-                    $labels[$index + 1] = $option['option_label'];
-                    $labels_indonesian[$index + 1] = $option['option_label_indonesian'];
-                }
-                $row['summary'] = array(
-                    'distribution' => $distribution,
-                    'labels' => $labels,
-                    'labels_indonesian' => $labels_indonesian,
-                    'average' => $valid_count > 0 ? round($sum / $valid_count, 2) : 0
-                );
-            } elseif ($question['question_type'] === 'RADIO' || $question['question_type'] === 'CHECKBOX') {
-                $options = $this->db->where('question_id', (int) $question['id'])->order_by('sort_order', 'ASC')->get('stakeholder_survey_question_options')->result_array();
-                foreach ($options as $option) {
-                    $count = 0;
-                    $rank_counts = array();
-                    foreach ($answers as $answer) {
-                        $selected = $question['question_type'] === 'CHECKBOX'
-                            ? array_map('intval', explode(',', (string) $answer['answer']))
-                            : array((int) $answer['answer']);
-                        $selected_index = array_search((int) $option['id'], $selected, true);
-                        if ($selected_index !== false) {
-                            $count++;
-                            if ($question['question_type'] === 'CHECKBOX' && $question['is_ranked'] === 'Y') {
-                                $rank = $selected_index + 1;
-                                $rank_counts[$rank] = isset($rank_counts[$rank]) ? $rank_counts[$rank] + 1 : 1;
-                            }
-                        }
-                    }
-                    $row['summary'][] = array(
-                        'label' => $option['option_label'],
-                        'label_indonesian' => $option['option_label_indonesian'],
-                        'count' => $count,
-                        'rank_counts' => $rank_counts
-                    );
-                }
-            } else {
-                $row['summary'] = array_column($answers, 'answer');
-            }
-            if ($question['question_type'] === 'RADIO' && !empty($question['comment_prompt'])) {
-                $row['comments'] = array();
-                foreach ($answers as $answer) {
-                    if (!empty($answer['answer_comment'])) {
-                        $row['comments'][] = $answer['answer_comment'];
-                    }
-                }
-            }
-            $results[] = $row;
-        }
+        $analytics = $this->survey->get_results_analytics($survey, $tahun, $filter_tingkat, $filter_class_id);
 
         $this->d['p'] = 'admin/results';
         $this->d['survey'] = $survey;
         $this->d['tahun'] = $tahun;
-        $this->d['completed'] = $completed;
-        $this->d['results'] = $results;
+        $this->d['filters'] = $analytics['filters'];
+        $this->d['overview'] = $analytics['overview'];
+        $this->d['completed'] = $analytics['completed'];
+        $this->d['results'] = $analytics['results'];
+        $this->d['keyword_insights'] = $analytics['keyword_insights'];
+        $this->d['participation'] = $analytics['participation'];
         $this->load->view('template_utama', $this->d);
     }
 
