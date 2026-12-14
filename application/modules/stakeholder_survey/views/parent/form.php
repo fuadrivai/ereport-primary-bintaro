@@ -806,6 +806,7 @@ $old_answers = is_array($old_answers) ? $old_answers : array();
       <?php if (!empty($survey_error)): ?>
       <div class="alert" role="alert"><?= $escape($survey_error); ?></div>
       <?php endif; ?>
+      <div id="draft-notice" class="alert" role="status" aria-live="polite" hidden></div>
 
       <form id="survey-form" method="post"
         action="<?= base_url('stakeholder_survey/submit/' . (int) $survey['id']); ?>">
@@ -814,7 +815,8 @@ $old_answers = is_array($old_answers) ? $old_answers : array();
         <?php foreach ($questions as $question): ?>
         <fieldset
           class="question-card <?= $question['question_type'] === 'CHECKBOX' ? 'checkbox-question' : ''; ?> <?= $question['question_type'] === 'RATING_MATRIX' ? 'matrix-question' : ''; ?>"
-          data-question
+          data-question data-question-id="<?= (int) $question['id']; ?>"
+          data-question-hash="<?= $escape($draft_question_hashes[(int) $question['id']]); ?>"
           <?= $question['question_type'] === 'RATING_MATRIX' ? 'data-matrix-required="' . $question['is_required'] . '"' : ''; ?>>
           <legend class="question-title">
             <span>
@@ -1035,19 +1037,20 @@ $old_answers = is_array($old_answers) ? $old_answers : array();
             <?php endforeach; ?>
           </div>
           <?php if (!empty($question['comment_prompt'])): ?>
-          <?php $old_comment = isset($old_comment_answers[$question['id']]) ? $old_comment_answers[$question['id']] : ''; ?>
+          <?php $old_comment = isset($old_comment_answers[$question['id']]) && is_scalar($old_comment_answers[$question['id']]) ? $old_comment_answers[$question['id']] : ''; ?>
           <div class="matrix-comment">
             <label for="q<?= (int) $question['id']; ?>-reason">
               <?= $escape($question['comment_prompt']); ?>
               <?php if (!empty($question['comment_prompt_indonesian'])): ?>
               <small class="indonesian-copy"><?= $escape($question['comment_prompt_indonesian']); ?></small>
               <?php endif; ?>
-              <small class="optional">Required</small>
+              <small class="optional">Required when an option is selected</small>
             </label>
             <textarea id="q<?= (int) $question['id']; ?>-reason"
               name="comment_answers[<?= (int) $question['id']; ?>]" rows="4"
               maxlength="<?= !empty($question['max_length']) ? (int) $question['max_length'] : 2000; ?>"
-              placeholder="Explain your choice..." required><?= $escape($old_comment); ?></textarea>
+              placeholder="Explain your choice..." data-radio-reason
+              <?= $question['is_required'] === 'Y' ? 'required' : ''; ?>><?= $escape($old_comment); ?></textarea>
             <div class="character-count"><span data-character-count>0</span> / <?= !empty($question['max_length']) ? (int) $question['max_length'] : 2000; ?> characters</div>
           </div>
           <?php endif; ?>
@@ -1081,6 +1084,127 @@ $old_answers = is_array($old_answers) ? $old_answers : array();
       var questions = document.querySelectorAll('[data-question]');
       var answeredCount = document.getElementById('answered-count');
       var progressValue = document.getElementById('progress-value');
+      var draftKey = <?= json_encode($draft_key, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+      var serverAnswers = <?= $draft_server_answers ? 'true' : 'false'; ?>;
+      var draftNotice = document.getElementById('draft-notice');
+      var storageAvailable = true;
+
+      function showDraftNotice(message) {
+        draftNotice.textContent = message;
+        draftNotice.hidden = false;
+      }
+
+      function storageFailed() {
+        storageAvailable = false;
+        showDraftNotice('Browser draft storage is unavailable. Your answers will not be saved after a refresh.');
+      }
+
+      function controlsFor(question) {
+        return Array.prototype.slice.call(question.querySelectorAll('input, select, textarea'));
+      }
+
+      function saveDraft() {
+        if (!storageAvailable) return;
+        var draft = { version: 1, questions: {} };
+        questions.forEach(function (question) {
+          var id = question.getAttribute('data-question-id');
+          draft.questions[id] = {
+            hash: question.getAttribute('data-question-hash'),
+            controls: controlsFor(question).map(function (control) {
+              return {
+                name: control.name,
+                type: control.type,
+                value: control.value,
+                checked: control.type === 'checkbox' || control.type === 'radio' ? control.checked : null
+              };
+            })
+          };
+        });
+        try {
+          sessionStorage.setItem(draftKey, JSON.stringify(draft));
+        } catch (error) {
+          storageFailed();
+        }
+      }
+
+      function restoreDraft() {
+        var saved;
+        try {
+          saved = sessionStorage.getItem(draftKey);
+          sessionStorage.setItem(draftKey + ':probe', '1');
+          sessionStorage.removeItem(draftKey + ':probe');
+        } catch (error) {
+          storageFailed();
+          return;
+        }
+        if (serverAnswers) {
+          saveDraft();
+          return;
+        }
+        if (!saved) return;
+        var draft;
+        try {
+          draft = JSON.parse(saved);
+        } catch (error) {
+          showDraftNotice('The saved browser draft could not be read. Please check your answers.');
+          return;
+        }
+        if (!draft || draft.version !== 1 || !draft.questions || typeof draft.questions !== 'object') {
+          showDraftNotice('The saved browser draft could not be read. Please check your answers.');
+          return;
+        }
+        var current = {};
+        var changed = false;
+        questions.forEach(function (question) {
+          var id = question.getAttribute('data-question-id');
+          current[id] = true;
+          var entry = draft.questions[id];
+          if (!entry) {
+            changed = true;
+            return;
+          }
+          var controls = controlsFor(question);
+          if (!entry.hash || entry.hash !== question.getAttribute('data-question-hash')
+            || !Array.isArray(entry.controls) || entry.controls.length !== controls.length
+            || !entry.controls.every(function (savedControl, index) {
+              var control = controls[index];
+              return savedControl && savedControl.name === control.name && savedControl.type === control.type
+                && typeof savedControl.value === 'string'
+                && ((control.type !== 'checkbox' && control.type !== 'radio') || savedControl.value === control.value)
+                && (control.tagName !== 'SELECT' || Array.prototype.some.call(control.options, function (option) {
+                  return option.value === savedControl.value;
+                }));
+            })) {
+            changed = true;
+            return;
+          }
+          controls.forEach(function (control, index) {
+            var savedControl = entry.controls[index];
+            if (control.type === 'checkbox' || control.type === 'radio') {
+              control.checked = savedControl.checked === true;
+            } else {
+              control.value = savedControl.value;
+            }
+          });
+        });
+        Object.keys(draft.questions).forEach(function (id) {
+          if (!current[id]) changed = true;
+        });
+        if (changed) {
+          showDraftNotice('Some survey questions have changed. Answers for changed or removed questions were not restored; please review them.');
+        } else {
+          showDraftNotice('Your unfinished answers were restored from this browser tab.');
+        }
+      }
+
+      function updateRadioReason(question) {
+        var reason = question.querySelector('[data-radio-reason]');
+        if (reason) {
+          var radio = question.querySelector('.choice-list input[type="radio"]');
+          var selected = question.querySelector('.choice-list input[type="radio"]:checked');
+          reason.required = !!selected || !!(radio && radio.required);
+        }
+      }
 
       function updateProgress() {
         var answered = 0;
@@ -1105,6 +1229,11 @@ $old_answers = is_array($old_answers) ? $old_answers : array();
             if (select.value !== '') rankedAnswered = true;
           });
           var text = question.querySelector('textarea');
+          var reason = question.querySelector('[data-radio-reason]');
+          if (reason) {
+            if (selected && reason.value.trim() !== '') answered++;
+            return;
+          }
           if (selected || checked || rankedAnswered || (text && text.value.trim() !== '')) answered++;
         });
 
@@ -1157,6 +1286,8 @@ $old_answers = is_array($old_answers) ? $old_answers : array();
         return message === '';
       }
 
+      restoreDraft();
+      questions.forEach(updateRadioReason);
       document.querySelectorAll('.checkbox-group').forEach(function (group) {
         updateCheckboxGroup(group, false);
         group.addEventListener('change', function () {
@@ -1178,12 +1309,17 @@ $old_answers = is_array($old_answers) ? $old_answers : array();
       });
 
       document.querySelectorAll('.question-card input, .question-card select, .question-card textarea').forEach(function (input) {
-        input.addEventListener('change', updateProgress);
+        input.addEventListener('change', function () {
+          var question = input.closest('[data-question]');
+          if (question) updateRadioReason(question);
+          updateProgress();
+          saveDraft();
+        });
         input.addEventListener('input', function () {
-          var card = input.closest('.question-card');
-          var counter = card ? card.querySelector('[data-character-count]') : null;
+          var counter = input.tagName === 'TEXTAREA' ? input.parentElement.querySelector('[data-character-count]') : null;
           if (counter) counter.textContent = input.value.length;
           updateProgress();
+          saveDraft();
         });
 
         if (input.tagName === 'TEXTAREA') {

@@ -87,6 +87,40 @@ class Stakeholder_survey extends CI_Controller
         return $encoded === false ? '' : hash('sha256', $encoded);
     }
 
+    private function question_hashes($questions)
+    {
+        $hashes = array();
+        foreach ($questions as $question) {
+            $hashes[(int) $question['id']] = $this->review_hash($question);
+        }
+        return $hashes;
+    }
+
+    private function filter_changed_review_answers($review, $survey_id, $student_id, $questions, &$answers, &$matrix_answers, &$comment_answers)
+    {
+        if (!is_array($review) || !isset($review['survey_id'], $review['student_id'], $review['questions_hash'])
+            || (int) $review['survey_id'] !== (int) $survey_id
+            || (int) $review['student_id'] !== (int) $student_id
+            || hash_equals((string) $review['questions_hash'], $this->review_hash($questions))) {
+            return false;
+        }
+        $current_hashes = $this->question_hashes($questions);
+        $previous_hashes = isset($review['question_hashes']) && is_array($review['question_hashes'])
+            ? $review['question_hashes']
+            : array();
+        foreach (array(&$answers, &$matrix_answers, &$comment_answers) as &$group) {
+            foreach ($group as $id => $value) {
+                if (!isset($current_hashes[$id], $previous_hashes[$id])
+                    || $current_hashes[$id] === ''
+                    || !hash_equals((string) $previous_hashes[$id], $current_hashes[$id])) {
+                    unset($group[$id]);
+                }
+            }
+        }
+        unset($group);
+        return true;
+    }
+
     private function text_length($value)
     {
         return function_exists('mb_strlen') ? mb_strlen($value, 'UTF-8') : strlen($value);
@@ -1152,11 +1186,11 @@ class Stakeholder_survey extends CI_Controller
                 );
                 if (
                     $question['question_type'] === 'RADIO'
-                    && !empty($comments_by_question[$question_id])
-                    && !empty($question['comment_prompt'])
+                    && isset($comments_by_question[$question_id])
+                    && trim((string) $comments_by_question[$question_id]) !== ''
                 ) {
                     $display_answers[] = array(
-                        'label' => $question['comment_prompt'],
+                        'label' => !empty($question['comment_prompt']) ? $question['comment_prompt'] : 'Reason',
                         'label_indonesian' => $question['comment_prompt_indonesian'],
                         'value' => $comments_by_question[$question_id]
                     );
@@ -1274,8 +1308,8 @@ class Stakeholder_survey extends CI_Controller
                     $answer_text = $option
                         ? $option['option_label'] . (!empty($option['option_label_indonesian']) ? ' / ' . $option['option_label_indonesian'] : '')
                         : $answer_text;
-                    if (!empty($question['comment_prompt']) && !empty($answer['answer_comment'])) {
-                        $comment_label = $question['comment_prompt']
+                    if (isset($answer['answer_comment']) && trim((string) $answer['answer_comment']) !== '') {
+                        $comment_label = (!empty($question['comment_prompt']) ? $question['comment_prompt'] : 'Reason')
                             . (!empty($question['comment_prompt_indonesian']) ? ' / ' . $question['comment_prompt_indonesian'] : '');
                         $answer_text .= "\n" . $comment_label . ': ' . $answer['answer_comment'];
                     }
@@ -1387,8 +1421,8 @@ class Stakeholder_survey extends CI_Controller
         $this->d['report_type'] = $report_type;
         $this->d['survey_error'] = $this->session->flashdata('survey_error');
         $old_answers = $this->session->flashdata('survey_answers');
-        $this->d['old_answers'] = !empty($old_answers)
-            ? (array) $old_answers
+        $this->d['old_answers'] = is_array($old_answers)
+            ? $old_answers
             : $this->survey->get_old_answers($survey_id, $student_id);
         $old_matrix_answers = $this->session->flashdata('survey_matrix_answers');
         $this->d['old_matrix_answers'] = is_array($old_matrix_answers)
@@ -1398,6 +1432,12 @@ class Stakeholder_survey extends CI_Controller
         $this->d['old_comment_answers'] = is_array($old_comment_answers)
             ? $old_comment_answers
             : $this->survey->get_old_comments($survey_id, $student_id);
+        $this->d['draft_server_answers'] = is_array($old_answers)
+            || is_array($old_matrix_answers)
+            || is_array($old_comment_answers);
+        $this->d['draft_key'] = 'stakeholder-survey:' . (int) $this->session->userdata($this->sespre . 'id')
+            . ':' . $student_id . ':' . $survey_id;
+        $this->d['draft_question_hashes'] = $this->question_hashes($questions);
         $this->load->view('parent/form', $this->d);
     }
 
@@ -1611,7 +1651,8 @@ class Stakeholder_survey extends CI_Controller
             'student_id' => $student_id,
             'survey_hash' => $this->review_hash($survey),
             'answers_hash' => $this->review_hash(array($answers, $matrix_answers, $comment_answers)),
-            'questions_hash' => $this->review_hash($questions)
+            'questions_hash' => $this->review_hash($questions),
+            'question_hashes' => $this->question_hashes($questions)
         ));
         $this->load->view('parent/confirm', $this->d);
     }
@@ -1639,10 +1680,19 @@ class Stakeholder_survey extends CI_Controller
         $answers = $this->input->post('answers');
         $matrix_answers = $this->input->post('matrix_answers');
         $comment_answers = $this->input->post('comment_answers');
+        $answers = is_array($answers) ? $answers : array();
+        $matrix_answers = is_array($matrix_answers) ? $matrix_answers : array();
+        $comment_answers = is_array($comment_answers) ? $comment_answers : array();
+        $tahun = $this->db->where('id', (int) $survey['tahun_id'])->get('tahun')->row_array();
+        $class_id = $tahun ? $this->survey->get_student_class_id($student_id, $tahun['tahun']) : null;
+        $questions = $this->survey->get_applicable_questions($survey_id, $class_id);
+        if ($this->filter_changed_review_answers($this->session->userdata('stakeholder_survey_review'), $survey_id, $student_id, $questions, $answers, $matrix_answers, $comment_answers)) {
+            $this->session->set_flashdata('survey_error', 'The survey questions changed. Answers to changed or removed questions were not restored.');
+        }
         $this->session->unset_userdata('stakeholder_survey_review');
-        $this->session->set_flashdata('survey_answers', is_array($answers) ? $answers : array());
-        $this->session->set_flashdata('survey_matrix_answers', is_array($matrix_answers) ? $matrix_answers : array());
-        $this->session->set_flashdata('survey_comment_answers', is_array($comment_answers) ? $comment_answers : array());
+        $this->session->set_flashdata('survey_answers', $answers);
+        $this->session->set_flashdata('survey_matrix_answers', $matrix_answers);
+        $this->session->set_flashdata('survey_comment_answers', $comment_answers);
         redirect('stakeholder_survey/form/' . $survey_id . '/' . $survey['report_type'] . '/' . $student_id);
     }
 
@@ -1686,7 +1736,10 @@ class Stakeholder_survey extends CI_Controller
             || !hash_equals((string) $review['questions_hash'], $this->review_hash($questions))
         ) {
             $this->session->unset_userdata('stakeholder_survey_review');
-            $this->session->set_flashdata('survey_error', 'The survey changed or the review expired. Please review your answers again.');
+            $questions_changed = $this->filter_changed_review_answers($review, $survey_id, $student_id, $questions, $answers, $matrix_answers, $comment_answers);
+            $this->session->set_flashdata('survey_error', $questions_changed
+                ? 'The survey questions changed. Answers to changed or removed questions were not restored.'
+                : 'The survey changed or the review expired. Please review your answers again.');
             $this->session->set_flashdata('survey_answers', $answers);
             $this->session->set_flashdata('survey_matrix_answers', $matrix_answers);
             $this->session->set_flashdata('survey_comment_answers', $comment_answers);
@@ -1708,6 +1761,7 @@ class Stakeholder_survey extends CI_Controller
 
         $this->session->unset_userdata('stakeholder_survey_review');
         $this->session->unset_userdata('stakeholder_survey_redirect');
+        $this->session->set_flashdata('stakeholder_survey_completed', $survey_id);
         redirect('stakeholder_survey/success/' . $survey_id);
     }
 
@@ -1723,6 +1777,9 @@ class Stakeholder_survey extends CI_Controller
 
         $this->d['survey'] = $survey;
         $this->d['report_url'] = base_url('lihat_raport');
+        $this->d['draft_key'] = (int) $this->session->flashdata('stakeholder_survey_completed') === $survey_id
+            ? 'stakeholder-survey:' . (int) $this->session->userdata($this->sespre . 'id') . ':' . $student_id . ':' . $survey_id
+            : null;
         $this->load->view('parent/success', $this->d);
     }
 

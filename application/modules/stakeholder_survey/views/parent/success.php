@@ -28,6 +28,7 @@ $escape = function ($value) {
   <main class="card">
     <div class="check" aria-hidden="true">&check;</div>
     <h1>Survey submitted successfully</h1>
+    <p id="draft-clear-warning" role="alert" hidden>Browser draft storage is unavailable. The saved draft could not be removed from this tab.</p>
     <section class="islamic-note" aria-label="Islamic words of thanks and prayers for our school">
       <strong>Alhamdulillah — All praise is to Allah</strong>
       <p>Jazakumullahu khairan for your valuable feedback and for supporting our school.</p>
@@ -35,5 +36,14 @@ $escape = function ($value) {
     </section>
     <a class="button" href="<?= $escape($report_url); ?>">View report card</a>
   </main>
+  <?php if ($draft_key !== null): ?>
+  <script>
+    try {
+      sessionStorage.removeItem(<?= json_encode($draft_key, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>);
+    } catch (error) {
+      document.getElementById('draft-clear-warning').hidden = false;
+    }
+  </script>
+  <?php endif; ?>
 </body>
 </html>

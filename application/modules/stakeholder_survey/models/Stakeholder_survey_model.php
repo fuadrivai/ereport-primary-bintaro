@@ -171,7 +171,7 @@ class Stakeholder_survey_model extends CI_Model
                 if (
                     $question['question_type'] === 'RADIO'
                     && !empty($question['comment_prompt'])
-                    && empty($old_comments[$question_id])
+                    && (!isset($old_comments[$question_id]) || trim((string) $old_comments[$question_id]) === '')
                 ) {
                     return true;
                 }
@@ -600,6 +600,10 @@ class Stakeholder_survey_model extends CI_Model
             }
 
             if ($value === '') {
+                if ($question['question_type'] === 'RADIO' && isset($comment_answers[$question_id])
+                    && trim((string) $comment_answers[$question_id]) !== '') {
+                    $errors[] = 'Please select an option for your reason.';
+                }
                 continue;
             }
 
@@ -611,6 +615,10 @@ class Stakeholder_survey_model extends CI_Model
                 }
                 $value = (string) (int) $value;
             } elseif ($question['question_type'] === 'RADIO') {
+                if (!ctype_digit($value) || (int) $value < 1) {
+                    $errors[] = 'Invalid radio option.';
+                    continue;
+                }
                 $option = $this->db
                     ->where('id', (int) $value)
                     ->where('question_id', $question_id)
@@ -1287,7 +1295,7 @@ class Stakeholder_survey_model extends CI_Model
                     $row['ranked_summary'] = $ranked_summary;
                 }
 
-                if ($qtype === 'RADIO' && !empty($question['comment_prompt'])) {
+                if ($qtype === 'RADIO') {
                     foreach ($answers as $ans) {
                         $comment_text = isset($ans['answer_comment']) ? trim((string) $ans['answer_comment']) : '';
                         if ($comment_text === '') {
