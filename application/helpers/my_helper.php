@@ -482,7 +482,7 @@ function get_nilai_utama($table, $id_siswa, $tasm, $mid = false)
 	$ambil_np = $CI2->db->query("SELECT 
                                     c.id idmapel,b.subject_kkm as subject_kkm, c.kkm as kkm, c.lang, a.tasm, c.kd_singkat, a.jenis, a.catatan, if(a.jenis='h',CONCAT(a.nilai,'//',d.nama_kd),a.nilai) nilai
                                     FROM $table a
-                                    INNER JOIN t_guru_mapel b ON a.id_guru_mapel = b.id
+                                    INNER JOIN t_guru_mapel b ON a.id_guru_mapel = b.id AND b.tasm = a.tasm
                                     INNER JOIN m_mapel c ON b.id_mapel = c.id
                                     INNER JOIN t_mapel_kd d ON a.id_mapel_kd = d.id
                                     WHERE a.id_siswa = $id_siswa
@@ -500,10 +500,12 @@ function get_nilai_uts($table, $id_siswa, $tasm, $mid = false)
                         c.id idmapel, c.kkm, c.lang, a.tasm, c.kd_singkat, a.jenis, a.catatan, a.nilai as nilai
                         FROM $table a
                         INNER JOIN m_mapel c ON a.id_mapel_kd = c.id
+						LEFT JOIN t_guru_mapel b ON a.id_guru_mapel = b.id
                         WHERE 
                         a.jenis IN ('t', 'a', 'p', 'b', 'c')
                         AND a.id_siswa = ?
                         AND a.tasm = ?
+						AND (b.id IS NULL OR b.tasm = a.tasm)
                         ", [$id_siswa, $tasm])->result_array();
 	return $ambil_uts;
 }
