@@ -495,6 +495,8 @@ public function index() {
         header('Pragma: public');
 
         $objWriter = PHPExcel_IOFactory::createWriter($objPHPExcel, 'Excel2007');
+        // PHPExcel's Excel2007 writer defaults $_preCalculateFormulas to FALSE, which writes t="str" and <v>0</v> for all formulas.
+        $objWriter->setPreCalculateFormulas(true);
         $objWriter->save('php://output');
         exit;
     }
