@@ -18,6 +18,12 @@
                 <h4 class="title">Cetak Raport PAS</h4>
             </div>
             <div class="content">
+                <?php $lock_notice = $this->session->flashdata('rapor_lock_notice'); ?>
+                <?php if (!empty($lock_notice)) { ?>
+                <div class="alert alert-<?= $lock_notice['status'] === 'failed' ? 'danger' : 'success'; ?>">
+                    <?= html_escape($lock_notice['message']); ?>
+                </div>
+                <?php } ?>
 
                 <table class="table table-bordered">
                     <thead>
