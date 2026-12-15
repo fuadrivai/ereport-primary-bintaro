@@ -1,9 +1,26 @@
 <div class="row">
     <div class="col-md-12">
         <div class="card">
-            <div class="header">
-                <h4 class="title">LMS Subject Completion Report</h4>
-                <p class="category">Percentage completion per subject based on Agilix Buzz LMS. Click on a subject to view student details.</p>
+            <div class="header" style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;">
+                <div>
+                    <h4 class="title">LMS Subject Completion Report</h4>
+                    <p class="category">Percentage completion per subject based on Agilix Buzz LMS. Click on a subject to view student details.</p>
+                </div>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <select id="filterClass" class="form-control input-sm" style="width: auto; min-width: 150px;">
+                        <option value="all">All Classes</option>
+                        <?php if (!empty($classes)): ?>
+                            <?php foreach ($classes as $cls): ?>
+                                <option value="<?php echo htmlspecialchars($cls['nmkelas'], ENT_QUOTES, 'UTF-8'); ?>">
+                                    <?php echo htmlspecialchars($cls['nmkelas'], ENT_QUOTES, 'UTF-8'); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </select>
+                    <a id="btnExportExcel" href="<?php echo base_url('home/export_buzz_report'); ?>" class="btn btn-success btn-fill btn-sm">
+                        <i class="fa fa-file-excel-o"></i> Export Excel (.xlsx)
+                    </a>
+                </div>
             </div>
             <div class="content">
                 <div class="table-responsive">
@@ -18,7 +35,7 @@
                         </thead>
                         <tbody>
                             <tr id="tblLoadingRow">
-                                <td colspan="5" class="text-center">Loading data, please wait...</td>
+                                <td colspan="4" class="text-center">Loading data, please wait...</td>
                             </tr>
                         </tbody>
                     </table>
@@ -54,6 +71,9 @@
         </div>
       </div>
       <div class="modal-footer">
+        <a id="btnExportCourseExcel" href="#" class="btn btn-success btn-fill btn-sm">
+            <i class="fa fa-file-excel-o"></i> Export Subject Excel (.xlsx)
+        </a>
         <button type="button" class="btn btn-default" data-dismiss="modal">Close</button>
       </div>
     </div>
@@ -63,12 +83,90 @@
 <script>
 window.coursesData = [];
 
+function updateExportLink(classFilter) {
+    let url = '<?php echo base_url('home/export_buzz_report'); ?>';
+    if (classFilter && classFilter !== 'all') {
+        url += '?class_name=' + encodeURIComponent(classFilter);
+    }
+    $('#btnExportExcel').attr('href', url);
+}
+
+function renderBuzzTable(classFilter) {
+    if ($.fn.DataTable.isDataTable('#tblBuzzReport')) {
+        $('#tblBuzzReport').DataTable().clear().destroy();
+    }
+
+    let tbody = $('#tblBuzzReport tbody');
+    tbody.empty();
+    let counter = 1;
+
+    window.coursesData.forEach(function(course) {
+        if (classFilter && classFilter !== 'all') {
+            let parts = (course.courseTitle || '').split(' - ');
+            let courseClass = (parts[1] || '').trim();
+            if (courseClass.toLowerCase() !== classFilter.toLowerCase()) {
+                return;
+            }
+        }
+
+        if (course.students && course.students.length > 0) {
+            let courseCompletable = 0;
+            let courseCompleted = 0;
+            let studentcompletable = 0;
+
+            course.students.forEach(function(student) {
+                courseCompletable += parseFloat(student.completable) || 0;
+                courseCompleted += parseFloat(student.completed) || 0;
+                studentcompletable = student.completable;
+            });
+
+            // Only display subjects with target metrics
+            if (courseCompletable > 0) {
+                let pct = (courseCompleted / courseCompletable) * 100;
+                let rowHtml = `<tr>
+                    <td>${counter++}</td>
+                    <td><a href="javascript:void(0)" onclick="showStudentDetails('${course.courseId}')" style="font-weight: 600; color: #4f46e5;">${course.courseTitle}</a></td>
+                    <td>${studentcompletable}</td>
+                    <td>
+                        <div class="progress" style="margin-bottom: 0; background-color: #e2e8f0; border-radius: 4px;">
+                          <div class="progress-bar ${pct >= 75 ? 'progress-bar-success' : (pct >= 50 ? 'progress-bar-warning' : 'progress-bar-danger')}" 
+                               role="progressbar" 
+                               aria-valuenow="${pct}" 
+                               aria-valuemin="0" 
+                               aria-valuemax="100" 
+                               style="width: ${pct}%; min-width: 2em; line-height: 20px;">
+                            ${pct.toFixed(2)}%
+                          </div>
+                        </div>
+                    </td>
+                </tr>`;
+                tbody.append(rowHtml);
+            }
+        }
+    });
+
+    if (counter === 1) {
+        tbody.append('<tr><td colspan="4" class="text-center">No subjects found with completion targets.</td></tr>');
+    } else {
+        $('#tblBuzzReport').DataTable({
+            "language": {
+                "url": base_url + "aset/plugins/datatables/Indonesian.json"
+            }
+        });
+    }
+}
+
 function showStudentDetails(courseId) {
     if (!window.coursesData) return;
     
     // Find course from data
     let course = window.coursesData.find(c => c.courseId == courseId);
     if (!course) return;
+
+    $('#btnExportCourseExcel').attr(
+        'href',
+        '<?php echo base_url('home/export_buzz_report'); ?>?course_id=' + encodeURIComponent(course.courseId)
+    );
 
     if ($.fn.DataTable.isDataTable('#tblStudentDetails')) {
         $('#tblStudentDetails').DataTable().clear().destroy();
@@ -126,6 +224,14 @@ function showStudentDetails(courseId) {
 }
 
 $(document).ready(function() {
+    $('#filterClass').on('change', function() {
+        let selectedClass = $(this).val();
+        updateExportLink(selectedClass);
+        if (window.coursesData && window.coursesData.length > 0) {
+            renderBuzzTable(selectedClass);
+        }
+    });
+
     // Readjust columns when modal is completely shown
     $('#studentModal').on('shown.bs.modal', function () {
         if ($.fn.DataTable.isDataTable('#tblStudentDetails')) {
@@ -137,55 +243,7 @@ $(document).ready(function() {
         if (response && response.status === 'success') {
             window.coursesData = response.data;
             $('#tblLoadingRow').remove();
-            let tbody = $('#tblBuzzReport tbody');
-            let counter = 1;
-
-            response.data.forEach(function(course) {
-                if (course.students && course.students.length > 0) {
-                    let courseCompletable = 0;
-                    let courseCompleted = 0;
-
-                    course.students.forEach(function(student) {
-                        courseCompletable += parseFloat(student.completable) || 0;
-                        courseCompleted += parseFloat(student.completed) || 0;
-                        studentcompletable = student.completable;
-                    });
-
-                    // Only display subjects with target metrics
-                    if (courseCompletable > 0) {
-                        let pct = (courseCompleted / courseCompletable) * 100;
-                        let rowHtml = `<tr>
-                            <td>${counter++}</td>
-                            <td><a href="javascript:void(0)" onclick="showStudentDetails('${course.courseId}')" style="font-weight: 600; color: #4f46e5;">${course.courseTitle}</a></td>
-                            <td>${studentcompletable}</td>
-                            <td>
-                                <div class="progress" style="margin-bottom: 0; background-color: #e2e8f0; border-radius: 4px;">
-                                  <div class="progress-bar ${pct >= 75 ? 'progress-bar-success' : (pct >= 50 ? 'progress-bar-warning' : 'progress-bar-danger')}" 
-                                       role="progressbar" 
-                                       aria-valuenow="${pct}" 
-                                       aria-valuemin="0" 
-                                       aria-valuemax="100" 
-                                       style="width: ${pct}%; min-width: 2em; line-height: 20px;">
-                                    ${pct.toFixed(2)}%
-                                  </div>
-                                </div>
-                            </td>
-                        </tr>`;
-                        tbody.append(rowHtml);
-                    }
-                }
-            });
-
-            if (counter === 1) {
-                tbody.append('<tr><td colspan="5" class="text-center">No subjects found with completion targets.</td></tr>');
-            } else {
-                // Initialize DataTables
-                $('#tblBuzzReport').DataTable({
-                    "language": {
-                        "url": base_url + "aset/plugins/datatables/Indonesian.json"
-                    }
-                });
-            }
+            renderBuzzTable($('#filterClass').val());
         } else {
             $('#tblLoadingRow td').text('Failed to load data.');
         }
