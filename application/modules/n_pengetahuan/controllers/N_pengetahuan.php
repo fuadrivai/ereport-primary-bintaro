@@ -987,6 +987,7 @@ public function import_from_agilix($bawa){
         $finalScore = null;
         $alternativeScore = null;
         $practicalScore = null;
+        $validBuzzItemIds = [];
 
         // Ambil Nilai per Item
         if (isset($enrollment->grades->items->item)) {
@@ -1035,7 +1036,7 @@ public function import_from_agilix($bawa){
                     ];
 
                     if (!in_array($title, $systemTitles) && !in_array($title, $kd_codes)) {
-                        $this->save_buzz_assignment_score(
+                        $saved = $this->save_buzz_assignment_score(
                             $id_guru_mapel,
                             $id_siswa,
                             $tasm,
@@ -1044,7 +1045,8 @@ public function import_from_agilix($bawa){
                             $achieved,
                             $possible
                         );
-                        if ($achieved !== '') {
+                        if ($saved) {
+                            $validBuzzItemIds[] = $itemId;
                             $successCount++;
                         }
                     }
@@ -1080,6 +1082,7 @@ public function import_from_agilix($bawa){
             }
         }
 
+        $this->cleanup_stale_buzz_details($id_guru_mapel, $id_siswa, $tasm, $validBuzzItemIds);
         $this->sync_buzz_assignment_average($id_guru_mapel, $id_mapel, $id_siswa, $tasm);
     }
 
@@ -1326,7 +1329,7 @@ private function save_score_from_xml($title, $mp, $siswa_id, $nilai, $itemId = n
 private function save_buzz_assignment_score($id_guru_mapel, $id_siswa, $tasm, $item_id, $item_title, $achieved, $possible)
 {
     if ($item_id === null || trim((string)$item_id) === '' || trim((string)$item_title) === '') {
-        return;
+        return false;
     }
 
     if ($achieved === null || trim((string)$achieved) === '' || !is_numeric($achieved)) {
@@ -1335,11 +1338,17 @@ private function save_buzz_assignment_score($id_guru_mapel, $id_siswa, $tasm, $i
              WHERE id_guru_mapel = ? AND id_siswa = ? AND tasm = ? AND item_id = ?",
             [$id_guru_mapel, $id_siswa, $tasm, $item_id]
         );
-        return;
+        return false;
     }
 
     $possible_value = (is_numeric($possible) && (float)$possible > 0) ? (float)$possible : 100;
-    $score = round(((float)$achieved / $possible_value) * 100, 2);
+    $achieved_value = (float)$achieved;
+    if ($achieved_value > $possible_value && $achieved_value <= 100) {
+        // Skor skala 0-100 diinput langsung pada item Buzz yang possible-nya < 100
+        $score = round($achieved_value, 2);
+    } else {
+        $score = min(100, round(($achieved_value / $possible_value) * 100, 2));
+    }
 
     if ($score <= 0) {
         $this->db->query(
@@ -1347,7 +1356,7 @@ private function save_buzz_assignment_score($id_guru_mapel, $id_siswa, $tasm, $i
              WHERE id_guru_mapel = ? AND id_siswa = ? AND tasm = ? AND item_id = ?",
             [$id_guru_mapel, $id_siswa, $tasm, $item_id]
         );
-        return;
+        return false;
     }
 
     $this->db->query(
@@ -1355,6 +1364,22 @@ private function save_buzz_assignment_score($id_guru_mapel, $id_siswa, $tasm, $i
          VALUES (?, ?, ?, ?, ?, ?)",
         [$id_guru_mapel, $id_siswa, $tasm, $item_id, $item_title, $score]
     );
+    return true;
+}
+
+private function cleanup_stale_buzz_details($id_guru_mapel, $id_siswa, $tasm, $valid_item_ids)
+{
+    $valid_item_ids = array_values(array_unique(array_filter((array)$valid_item_ids, function ($id) {
+        return trim((string)$id) !== '';
+    })));
+
+    $this->db->where('id_guru_mapel', $id_guru_mapel)
+             ->where('id_siswa', $id_siswa)
+             ->where('tasm', $tasm);
+    if (!empty($valid_item_ids)) {
+        $this->db->where_not_in('item_id', $valid_item_ids);
+    }
+    $this->db->delete('t_nilai_buzz_detail');
 }
 
 private function sync_buzz_assignment_average($id_guru_mapel, $id_mapel, $id_siswa, $tasm)
