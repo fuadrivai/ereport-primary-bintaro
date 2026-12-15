@@ -120,7 +120,7 @@ private function _build_ledger_data($id_kelas, $is_pts, $allowed_mapel_ids = nul
                 LIMIT 1
             ")->row();
 
-            $live = get_live_ledger_scores_siswa($id_siswa, $_tasm, $is_pts, $tingkat, true);
+            $live = get_live_ledger_scores_siswa($id_siswa, $_tasm, $is_pts, $tingkat, true, $id_kelas);
             $is_locked = (!empty($rapor) && !empty($rapor->id));
 
             if ($is_locked) {
@@ -570,7 +570,7 @@ public function cetak()
                 $d['peringkat'][$id_siswa] = $sum_p + $sum_k;
             } else {
                 // Step 3. Fallback live calculation sesuai SOP
-                $live = get_live_ledger_scores_siswa($id_siswa, $_tasm, true, $tingkat);
+                $live = get_live_ledger_scores_siswa($id_siswa, $_tasm, true, $tingkat, false, $id_kelas);
                 foreach ($live['np'] as $mid => $sc) {
                     $d['np'][$id_siswa][$mid] = $sc;
                 }

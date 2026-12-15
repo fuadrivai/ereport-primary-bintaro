@@ -475,10 +475,11 @@ function get_capaianKl2($id_siswa, $tasm)
 	return $q_kl2;
 }
 
-function get_nilai_utama($table, $id_siswa, $tasm, $mid = false)
+function get_nilai_utama($table, $id_siswa, $tasm, $mid = false, $id_kelas = null)
 {
 	$CI2 = &get_instance();
 	$query = $mid ? "AND d.mid_final=1" : '';
+	$class_filter = $id_kelas !== null ? "AND b.id_kelas = " . (int)$id_kelas : '';
 	$ambil_np = $CI2->db->query("SELECT 
                                     c.id idmapel,b.subject_kkm as subject_kkm, c.kkm as kkm, c.lang, a.tasm, c.kd_singkat, a.jenis, a.catatan, if(a.jenis='h',CONCAT(a.nilai,'//',d.nama_kd),a.nilai) nilai
                                     FROM $table a
@@ -487,23 +488,27 @@ function get_nilai_utama($table, $id_siswa, $tasm, $mid = false)
                                     INNER JOIN t_mapel_kd d ON a.id_mapel_kd = d.id
                                     WHERE a.id_siswa = $id_siswa
 									$query
+									$class_filter
                                     AND a.tasm = '" . $tasm . "'
                                     AND a.nilai != 0
                                     AND c.kkm != 4")->result_array();
 	// echo json_encode($ambil_np);
 	return $ambil_np;
 }
-function get_nilai_uts($table, $id_siswa, $tasm, $mid = false)
+function get_nilai_uts($table, $id_siswa, $tasm, $mid = false, $id_kelas = null)
 {
 	$CI2 = &get_instance();
+	$class_filter = $id_kelas !== null ? "AND b.id_kelas = " . (int)$id_kelas : '';
 	$ambil_uts = $CI2->db->query("SELECT 
                         c.id idmapel, c.kkm, c.lang, a.tasm, c.kd_singkat, a.jenis, a.catatan, a.nilai as nilai
                         FROM $table a
+                        INNER JOIN t_guru_mapel b ON a.id_guru_mapel = b.id
                         INNER JOIN m_mapel c ON a.id_mapel_kd = c.id
                         WHERE 
                         a.jenis IN ('t', 'a', 'p', 'b', 'c')
                         AND a.id_siswa = ?
                         AND a.tasm = ?
+                        $class_filter
                         ", [$id_siswa, $tasm])->result_array();
 	return $ambil_uts;
 }
@@ -1229,14 +1234,14 @@ function hitung_nilai_keterampilan_sop($components, $id_or_code_or_name, $return
  * @param bool $return_details True untuk menyertakan array rincian audit komponen & rumus
  * @return array ['np' => [id_mapel => nilai, ...], 'nk' => [id_mapel => nilai, ...]]
  */
-function get_live_ledger_scores_siswa($id_siswa, $tasm, $is_pts = false, $tingkat = null, $return_details = false)
+function get_live_ledger_scores_siswa($id_siswa, $tasm, $is_pts = false, $tingkat = null, $return_details = false, $id_kelas = null)
 {
 	$sem = (int)substr($tasm, 4, 1);
 	if ($sem === 0) { $sem = 1; }
 
 	// 1. Ambil data nilai pengetahuan
-	$ambil_np = get_nilai_utama('t_nilai', $id_siswa, $tasm, $is_pts);
-	$ambil_uts = get_nilai_uts('t_nilai', $id_siswa, $tasm, $is_pts);
+	$ambil_np = get_nilai_utama('t_nilai', $id_siswa, $tasm, $is_pts, $id_kelas);
+	$ambil_uts = get_nilai_uts('t_nilai', $id_siswa, $tasm, $is_pts, $id_kelas);
 
 	$mapel_comp_p = [];
 	foreach ($ambil_np as $row) {
@@ -1273,8 +1278,8 @@ function get_live_ledger_scores_siswa($id_siswa, $tasm, $is_pts = false, $tingka
 	}
 
 	// 2. Ambil data nilai keterampilan
-	$ambil_nk = get_nilai_utama('t_nilai_ket', $id_siswa, $tasm, $is_pts);
-	$ambil_nkuts = get_nilai_uts('t_nilai_ket', $id_siswa, $tasm, $is_pts);
+	$ambil_nk = get_nilai_utama('t_nilai_ket', $id_siswa, $tasm, $is_pts, $id_kelas);
+	$ambil_nkuts = get_nilai_uts('t_nilai_ket', $id_siswa, $tasm, $is_pts, $id_kelas);
 
 	$mapel_comp_k = [];
 	foreach ($ambil_nk as $row) {

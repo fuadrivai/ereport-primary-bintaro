@@ -358,7 +358,7 @@ class View_ledger extends CI_Controller {
                     LIMIT 1
                 ")->row();
 
-                $live = get_live_ledger_scores_siswa($id_siswa, $_tasm1, $is_pts, $tingkat, true);
+                $live = get_live_ledger_scores_siswa($id_siswa, $_tasm1, $is_pts, $tingkat, true, $id_kelas);
                 $is_locked = (!empty($rapor) && !empty($rapor->id));
 
                 if ($is_locked) {
