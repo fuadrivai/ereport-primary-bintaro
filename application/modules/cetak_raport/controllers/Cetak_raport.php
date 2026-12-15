@@ -3560,6 +3560,8 @@ class Cetak_raport extends CI_Controller
             'Nama Sekolah' => 'School Name',
             'Alamat Sekolah' => 'School Address',
             'Nama Siswa' => 'Student Name',
+            'Kelas' => 'Grade',
+            'Semester' => 'Semester',
             'Tahun Pelajaran' => 'Academic Year',
             'Mata Pelajaran' => 'Subject',
             'Nilai' => 'Score',
@@ -3625,14 +3627,40 @@ class Cetak_raport extends CI_Controller
             'TIDAK LULUS' => 'NOT PASSED',
             'Coret yang tidak perlu' => 'Cross out as applicable',
             'Orang Tua/Wali,' => 'Parent/Guardian,',
-            'Guru Kelas,' => 'Class Teacher,',
+            'Guru Kelas,' => 'Homeroom Teacher,',
             'Kepala Sekolah' => 'Principal',
             'hari' => 'days',
             'Mengetahui,' => 'Acknowledged,',
             'Mengetahui' => 'Acknowledged',
         ];
 
-        return preg_replace_callback('/>([^<>]+)</u', function ($matches) use ($translations) {
+        $months = [
+            'Januari' => 'January',
+            'Februari' => 'February',
+            'Maret' => 'March',
+            'April' => 'April',
+            'Mei' => 'May',
+            'Juni' => 'June',
+            'Juli' => 'July',
+            'Agustus' => 'August',
+            'September' => 'September',
+            'Oktober' => 'October',
+            'November' => 'November',
+            'Desember' => 'December',
+        ];
+
+        return preg_replace_callback('/>([^<>]+)</u', function ($matches) use ($translations, $months) {
+            $translated_date = preg_replace_callback(
+                '/(?<!\d)(\d{1,2})\s+(Januari|Februari|Maret|April|Mei|Juni|Juli|Agustus|September|Oktober|November|Desember)\s+(\d{4})(?!\d)/u',
+                function ($date) use ($months) {
+                    return $months[$date[2]] . ' ' . (int) $date[1] . ', ' . $date[3];
+                },
+                $matches[1]
+            );
+            if ($translated_date !== $matches[1]) {
+                return '>' . $translated_date . '<';
+            }
+
             preg_match('/^(\s*)(.*?)(\s*)$/us', $matches[1], $parts);
             $text = $parts[2] ?? $matches[1];
             if (isset($translations[$text])) {
@@ -3673,7 +3701,7 @@ class Cetak_raport extends CI_Controller
         $safeName = $this->_safe($rapor->nama);
         $safeKelas = $this->_safe($rapor->kelas);
         // The versioned filename bypasses stale PDFs generated from older report text.
-        $filename = "{$rapor->id_siswa}-{$tasm}-v3-{$safeName}-{$safeKelas}.pdf";
+        $filename = "{$rapor->id_siswa}-{$tasm}-v6-{$safeName}-{$safeKelas}.pdf";
         $pdf_path = rtrim($this->CACHE_BASE, '/\\') . DIRECTORY_SEPARATOR . $filename;
 
         if (is_file($pdf_path) && filesize($pdf_path) > 5) {

@@ -103,6 +103,12 @@ assert_same_value(
     $english_html,
     'Static template labels should be translated without changing free-form remarks'
 );
+$class_semester_html = invoke_private_method($controller, '_translate_report_html_to_english', ['<td>Kelas</td><td>Semester</td>']);
+assert_same_value('<td>Grade</td><td>Semester</td>', $class_semester_html, 'Class and semester labels should be English');
+$signature_date_html = invoke_private_method($controller, '_translate_report_html_to_english', ['<td>Jakarta, 15 Desember 2026  </td>']);
+assert_same_value('<td>Jakarta, December 15, 2026  </td>', $signature_date_html, 'Signature dates should use English month names');
+$homeroom_teacher_html = invoke_private_method($controller, '_translate_report_html_to_english', ['<td>Guru Kelas,</td>']);
+assert_same_value('<td>Homeroom Teacher,</td>', $homeroom_teacher_html, 'Class teacher label should use homeroom teacher terminology');
 
 $cache_directory = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'rapor-lock-test-' . uniqid('', true);
 mkdir($cache_directory);
@@ -120,14 +126,14 @@ $report = (object) [
     'tipe_rapor' => 1,
 ];
 $legacy_pdf = $cache_directory . DIRECTORY_SEPARATOR . '10-20261-A_Full-Grade_1.pdf';
-$old_versioned_pdf = $cache_directory . DIRECTORY_SEPARATOR . '10-20261-v2-A_Full_Student-Grade_1.pdf';
-$versioned_pdf = $cache_directory . DIRECTORY_SEPARATOR . '10-20261-v3-A_Full_Student-Grade_1.pdf';
+$old_versioned_pdf = $cache_directory . DIRECTORY_SEPARATOR . '10-20261-v5-A_Full_Student-Grade_1.pdf';
+$versioned_pdf = $cache_directory . DIRECTORY_SEPARATOR . '10-20261-v6-A_Full_Student-Grade_1.pdf';
 file_put_contents($legacy_pdf, '%PDF-legacy-name');
 file_put_contents($old_versioned_pdf, '%PDF-old-version');
 file_put_contents($versioned_pdf, '%PDF-test');
 
 $pdf_result = invoke_private_method($controller, '_ensure_report_pdf', [$report, '20261']);
-assert_same_value(true, $pdf_result['ok'], 'Existing v3 cache should be reused');
+assert_same_value(true, $pdf_result['ok'], 'Existing v6 cache should be reused');
 assert_same_value(basename($versioned_pdf), $pdf_result['filename'], 'Legacy PDF cache should not be reused');
 assert_same_value('A Full Student', $report->nama, 'Legacy truncated report name should be refreshed');
 assert_same_value(
