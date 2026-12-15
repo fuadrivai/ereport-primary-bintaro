@@ -98,13 +98,17 @@ class Api extends CI_Controller {
         $input = $nis;
         $output = explode('-', $input)[0];
 
+        $tz_wib = new DateTimeZone('Asia/Jakarta');
+        $tz_utc = new DateTimeZone('UTC');
+        date_default_timezone_set('Asia/Jakarta');
+
         $start_date = $month . '-01';
         $end_date   = date('Y-m-t', strtotime($start_date));
 
         $query = $this->db->select('nis, nama, timestamp')
             ->where('nis', $output)
-            ->where('timestamp >=', $start_date . ' 00:00:00')
-            ->where('timestamp <=', $end_date . ' 23:59:59')
+            ->where("CONVERT_TZ(`timestamp`, '+00:00', '+07:00') >=", $start_date . ' 00:00:00')
+            ->where("CONVERT_TZ(`timestamp`, '+00:00', '+07:00') <=", $end_date . ' 23:59:59.999999')
             ->order_by('timestamp', 'ASC')
             ->get('t_log_absensi');
 
@@ -121,14 +125,13 @@ class Api extends CI_Controller {
             return;
         }
 
-        date_default_timezone_set('Asia/Jakarta');
-
         $by_date = [];
 
         foreach ($rows as $r) {
-            $local_ts = date('Y-m-d H:i:s', strtotime($r['timestamp'] . ' +7 hours'));
-            $date = date('Y-m-d', strtotime($local_ts));
-            $time = date('H:i:s', strtotime($local_ts));
+            $dt = new DateTime($r['timestamp'], $tz_utc);
+            $dt->setTimezone($tz_wib);
+            $date = $dt->format('Y-m-d');
+            $time = $dt->format('H:i:s');
 
             if (!isset($by_date[$date])) {
                 $by_date[$date] = [
@@ -137,9 +140,9 @@ class Api extends CI_Controller {
                 ];
             }
 
-            if ($time >= '05:00:00' && $time <= '07:59:59') {
+            if ($time >= '04:00:00' && $time <= '08:59:59') {
                 $by_date[$date]['in'][] = $time;
-            } elseif ($time >= '09:00:00' && $time <= '18:59:59') {
+            } elseif ($time >= '09:00:00' && $time <= '19:59:59') {
                 $by_date[$date]['out'][] = $time;
             }
         }
@@ -156,13 +159,27 @@ class Api extends CI_Controller {
         foreach ($period as $d) {
             $date_str = $d->format('Y-m-d');
 
-            $clock_in = isset($by_date[$date_str]['in']) && count($by_date[$date_str]['in']) > 0
-                ? min($by_date[$date_str]['in'])
-                : null;
+            $in_times  = isset($by_date[$date_str]['in']) ? $by_date[$date_str]['in'] : [];
+            $out_times = isset($by_date[$date_str]['out']) ? $by_date[$date_str]['out'] : [];
 
-            $clock_out = isset($by_date[$date_str]['out']) && count($by_date[$date_str]['out']) > 0
-                ? max($by_date[$date_str]['out'])
-                : null;
+            // Jika tap masuk terlambat antara 09:00-10:59 dan tap pulang >= 11:00,
+            // jadikan tap paling pagi sebelum 11:00 sebagai clock_in.
+            if (empty($in_times) && !empty($out_times)) {
+                $early_out = array_filter($out_times, function ($t) {
+                    return $t < '11:00:00';
+                });
+                $late_out = array_filter($out_times, function ($t) {
+                    return $t >= '11:00:00';
+                });
+                if (!empty($early_out) && !empty($late_out)) {
+                    $in_times  = [min($early_out)];
+                    $out_times = $late_out;
+                }
+            }
+
+            // Pastikan tap IN hanya yang paling pagi (min) dan tap OUT hanya yang paling sore (max)
+            $clock_in = !empty($in_times) ? min($in_times) : null;
+            $clock_out = !empty($out_times) ? max($out_times) : null;
 
             if ($clock_in && $clock_in > '07:10:00') {
                 $total_late++;
