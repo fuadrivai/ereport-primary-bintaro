@@ -1059,7 +1059,8 @@ class Cetak_raport extends CI_Controller
             $idx = $a2['idmapel'];
             $kkmx = $a2['kkm'];
             $array_kkm[] = $kkmx;
-            $lang_mapel = $a2['lang'];
+            $array1[$idx]['lang'] = $this->_subject_language($a2['lang'] ?? 'id');
+            $array1[$idx]['kkm'] = $a2['subject_kkm'] ?? $a2['kkm'] ?? 75;
 
             //$pc_nilai = explode("//", $a2['nilai']);
 
@@ -1128,6 +1129,8 @@ class Cetak_raport extends CI_Controller
         //MULAI HITUNG..
         $nilai_pengetahuan = array();
         foreach ($array1 as $k => $v) {
+            $lang_mapel = $this->_subject_language($v['lang'] ?? 'id');
+            $kkmx = $v['kkm'] ?? 75;
 
             $jumlah_h = !empty($array1[$k]['h']) ? sizeof($array1[$k]['h']) : 0;
             $jumlah_n_h = 0;
@@ -1194,7 +1197,7 @@ class Cetak_raport extends CI_Controller
         // Start NILAI KETRAMPILAN //
         //ambil nilai untuk siswa ybs
         $ambil_nk = $this->db->query("SELECT 
-                                c.id idmapel, c.kkm, a.tasm, c.kd_singkat, a.jenis, if(a.jenis='h',CONCAT(a.nilai,'//',d.nama_kd),a.nilai) nilai
+                                c.id idmapel, c.kkm, c.lang, a.tasm, c.kd_singkat, a.jenis, if(a.jenis='h',CONCAT(a.nilai,'//',d.nama_kd),a.nilai) nilai
                                 FROM t_nilai_ket a
                                 INNER JOIN t_guru_mapel b ON a.id_guru_mapel = b.id
                                 INNER JOIN m_mapel c ON b.id_mapel = c.id
@@ -1230,6 +1233,8 @@ class Cetak_raport extends CI_Controller
 
         foreach ($ambil_nk as $a22) {
             $idx = $a22['idmapel'];
+            $array2[$idx]['lang'] = $this->_subject_language($a22['lang'] ?? 'id');
+            $array2[$idx]['kkm'] = $a22['kkm'] ?? 75;
             //$pc_nilai = explode("//", $a2['nilai']);
             if ($a22['jenis'] == "h") {
                 $array2[$idx]['h'][] = $a22['nilai'];
@@ -1245,6 +1250,8 @@ class Cetak_raport extends CI_Controller
         }
         foreach ($ambil_nkuts as $a22) {
             $idx = $a22['idmapel'];
+            $array2[$idx]['lang'] = $this->_subject_language($a22['lang'] ?? ($array2[$idx]['lang'] ?? 'id'));
+            $array2[$idx]['kkm'] = $a22['kkm'] ?? ($array2[$idx]['kkm'] ?? 75);
             //$pc_nilai = explode("//", $a2['nilai']);
             if ($a22['jenis'] == "h") {
                 $array2[$idx]['h'][] = $a22['nilai'];
@@ -1271,6 +1278,8 @@ class Cetak_raport extends CI_Controller
 
         $nilai_keterampilan = array();
         foreach ($array2 as $k => $v) {
+            $lang_mapel = $this->_subject_language($v['lang'] ?? 'id');
+            $kkmx = $v['kkm'] ?? 75;
             $jumlah_array_nilai = !empty($array2[$k]['h']) ? sizeof($array2[$k]['h']) : 0;
             $jumlah_nilai = 0;
 
@@ -1490,6 +1499,7 @@ class Cetak_raport extends CI_Controller
             $q_mapel = $this->db->query("SELECT * FROM m_mapel WHERE kelompok = 'A' AND tambahan_sub = 'PAI'")->result_array();
 
             foreach ($q_mapel as $i => $m) {
+                $lang_mapel = $this->_subject_language($m['lang'] ?? 'id');
                 $kkmx = $m['kkm'];
 
                 $idx = $m['id'];
@@ -1852,6 +1862,7 @@ class Cetak_raport extends CI_Controller
         }
         $html = ob_get_contents();
         ob_end_clean();
+        $html = $this->_translate_report_html_to_english($html);
 
         $filename = $d['det_siswa']['nama'] . '-' . $d['wali_kelas']['nmkelas'] . '-' . $tasm . '.pdf';
         $response =  $this->_generate_remote_pdf($html, $filename);
@@ -3228,16 +3239,11 @@ class Cetak_raport extends CI_Controller
             $id_kelas = $s_obj->id_kelas ?? null;
         }
 
-        $ambil_np = get_nilai_utama($table, $id_siswa, $tasm);
         $array1 = $this->mapping_nilai($table, $id_siswa, $tasm);
         $nilai_pengetahuan = [];
-        $kkmx = 75;
-        $lang_mapel = 'eng';
-        foreach ($ambil_np as $a2) {
-            $kkmx = $a2['subject_kkm'] ?? $a2['kkm'] ?? 75;
-            $lang_mapel = $a2['lang'] ?? 'eng';
-        }
         foreach ($array1 as $k) {
+            $lang_mapel = $this->_subject_language($k['lang'] ?? 'id');
+            $kkmx = $k['kkm'] ?? 75;
 
             $jumlah_h = !empty($k['h']) ? sizeof($k['h']) : 0;
             $jumlah_n_h = 0;
@@ -3341,6 +3347,8 @@ class Cetak_raport extends CI_Controller
                 'mapel_diknas' => $mapel->nama_diknas ?? "", //nama mapel
                 'kelompok' => $mapel->kelompok, //nama mapel
                 'kd_singkat' => $a1['kd_singkat'],
+                'lang' => $this->_subject_language($mapel->lang ?? 'id'),
+                'kkm' => 75,
             ];
             foreach ($ambil_np as $a2) {
                 $idx = $a2['idmapel'];
@@ -3359,6 +3367,7 @@ class Cetak_raport extends CI_Controller
                         $data_nilai['h'][] = $a2['nilai'];
                     }
                     $data_nilai['kkm'] = $a2['subject_kkm'] ?? $a2['kkm'] ?? 75;
+                    $data_nilai['lang'] = $this->_subject_language($a2['lang'] ?? $data_nilai['lang']);
                 }
             }
             foreach ($ambil_uts as $a2) {
@@ -3378,6 +3387,7 @@ class Cetak_raport extends CI_Controller
                         $data_nilai['h'][] = $a2['nilai'];
                     }
                     $data_nilai['kkm'] = $a2['subject_kkm'] ?? $a2['kkm'] ?? 75;
+                    $data_nilai['lang'] = $this->_subject_language($a2['lang'] ?? $data_nilai['lang']);
                 }
             }
             $array1[] = $data_nilai;
@@ -3397,16 +3407,11 @@ class Cetak_raport extends CI_Controller
             $id_kelas = $s_obj->id_kelas ?? null;
         }
 
-        $ambil_np = get_nilai_utama('t_nilai_ket', $id_siswa, $tasm);
-        $kkmx = 75;
-        $lang_mapel = 'eng';
-        foreach ($ambil_np as $a2) {
-            $kkmx = $a2['subject_kkm'] ?? $a2['kkm'] ?? 75;
-            $lang_mapel = $a2['lang'] ?? 'eng';
-        }
         $array2 = $this->mapping_nilai_keterampilan($table, $id_siswa, $tasm);
         $nilai_keterampilan = array();
         foreach ($array2 as $k) {
+            $lang_mapel = $this->_subject_language($k['lang'] ?? 'id');
+            $kkmx = $k['kkm'] ?? 75;
             $jumlah_array_nilai = !empty($k['h']) ? sizeof($k['h']) : 0;
             $jumlah_nilai = 0;
 
@@ -3491,6 +3496,8 @@ class Cetak_raport extends CI_Controller
                 'mapel' => $mapel->nama, //nama mapel
                 'mapel_diknas' => $mapel->nama_diknas ?? "", //nama mapel
                 'kd_singkat' => $a1['kd_singkat'],
+                'lang' => $this->_subject_language($mapel->lang ?? 'id'),
+                'kkm' => 75,
             ];
             foreach ($ambil_np as $a2) {
                 $idx = $a2['idmapel'];
@@ -3540,6 +3547,104 @@ class Cetak_raport extends CI_Controller
         return preg_replace('/[^a-zA-Z0-9_\-]/', '_', $name);
     }
 
+    private function _subject_language($language): string
+    {
+        return strtolower(trim((string) $language)) === 'eng' ? 'eng' : 'id';
+    }
+
+    private function _translate_report_html_to_english($html)
+    {
+        $translations = [
+            'RAPOR PESERTA DIDIK DAN PROFIL PESERTA DIDIK' => 'STUDENT REPORT AND LEARNER PROFILE',
+            'HASIL PENCAPAIAN KOMPETENSI PESERTA DIDIK' => 'STUDENT LEARNING ACHIEVEMENT REPORT',
+            'Nama Sekolah' => 'School Name',
+            'Alamat Sekolah' => 'School Address',
+            'Nama Siswa' => 'Student Name',
+            'Tahun Pelajaran' => 'Academic Year',
+            'Mata Pelajaran' => 'Subject',
+            'Nilai' => 'Score',
+            'Nilai Akhir' => 'Final Score',
+            'Capaian Kompetensi' => 'Competency Achievement',
+            'KELOMPOK B' => 'GROUP B',
+            'Muatan Lokal' => 'Local Content',
+            'MUATAN LOKAL' => 'LOCAL CONTENT',
+            'KKM' => 'Minimum Mastery Criteria (KKM)',
+            'A. SIKAP' => 'A. ATTITUDES',
+            '1. Sikap Spiritual (KI 1)' => '1. Spiritual Attitude (KI 1)',
+            '2. Sikap Sosial (KI 2)' => '2. Social Attitude (KI 2)',
+            'Sikap Spiritual' => 'Spiritual Attitude',
+            'Sikap Sosial' => 'Social Attitude',
+            'Aspek yang Dinilai' => 'Assessed Aspect',
+            'Capaian' => 'Achievement',
+            'Deskripsi' => 'Description',
+            'Keterangan' => 'Remarks',
+            'Aspek' => 'Aspect',
+            'B. Pengetahuan dan Keterampilan' => 'B. Knowledge and Skills',
+            'Pengetahuan' => 'Knowledge',
+            'Keterampilan' => 'Skills',
+            'Predikat' => 'Grade',
+            'Kurang (D)' => 'Needs Improvement (D)',
+            'Cukup (C)' => 'Satisfactory (C)',
+            'Baik (B)' => 'Good (B)',
+            'Sangat Baik (SB)' => 'Very Good (SB)',
+            'C. Ekstrakurikuler' => 'C. Extracurricular Activities',
+            'EKSTRAKURIKULER' => 'EXTRACURRICULAR ACTIVITIES',
+            'Kegiatan Ekstrakurikuler' => 'Extracurricular Activity',
+            'Nama Kegiatan' => 'Activity',
+            'Saran - Saran' => 'Recommendations',
+            'D. Saran - Saran' => 'D. Recommendations',
+            'E. Tinggi dan Berat Badan' => 'E. Height and Weight',
+            'Aspek Yang Dinilai' => 'Assessed Aspect',
+            'Tinggi Badan' => 'Height',
+            'Berat Badan' => 'Weight',
+            'F. Kondisi Kesehatan' => 'F. Health Conditions',
+            'Pendengaran' => 'Hearing',
+            'Penglihatan' => 'Vision',
+            'Gigi' => 'Teeth',
+            'Lainnya' => 'Other',
+            'G. PRESTASI' => 'G. ACHIEVEMENTS',
+            'PRESTASI' => 'ACHIEVEMENTS',
+            'Jenis Prestasi' => 'Achievement',
+            'Jenis Kegiatan' => 'Activity Type',
+            'H. Ketidakhadiran' => 'H. Attendance',
+            'KETIDAKHADIRAN' => 'ATTENDANCE',
+            'Sakit' => 'Sick',
+            'Izin' => 'Excused',
+            'Tanpa Keterangan' => 'Unexcused',
+            'Ketidakhadiran' => 'Attendance',
+            'Catatan' => 'Remarks',
+            'Catatan Wali Kelas' => 'Homeroom Teacher Remarks',
+            'CATATAN WALI KELAS' => 'HOMEROOM TEACHER REMARKS',
+            'TANGGAPAN ORANGTUA/WALI' => 'PARENT/GUARDIAN RESPONSE',
+            'Keputusan :' => 'Decision:',
+            'Berdasarkan pencapaian kompetensi pada semester ke-1 dan ke-2, peserta didik ditetapkan *) :' => 'Based on the learning achievements in Semesters 1 and 2, the student is:',
+            'Berdasarkan pencapaian kompetensi pada kelas 4, 5 dan 6, maka, peserta didik dinyatakan : *) :' => 'Based on the learning achievements in Grades 4, 5, and 6, the student is declared:',
+            'naik ke kelas' => 'promoted to Grade',
+            'tinggal di kelas' => 'remain in Grade',
+            'LULUS' => 'PASSED',
+            'TIDAK LULUS' => 'NOT PASSED',
+            'Coret yang tidak perlu' => 'Cross out as applicable',
+            'Orang Tua/Wali,' => 'Parent/Guardian,',
+            'Guru Kelas,' => 'Class Teacher,',
+            'Kepala Sekolah' => 'Principal',
+            'hari' => 'days',
+            'Mengetahui,' => 'Acknowledged,',
+            'Mengetahui' => 'Acknowledged',
+        ];
+
+        return preg_replace_callback('/>([^<>]+)</u', function ($matches) use ($translations) {
+            preg_match('/^(\s*)(.*?)(\s*)$/us', $matches[1], $parts);
+            $text = $parts[2] ?? $matches[1];
+            if (isset($translations[$text])) {
+                return '>' . ($parts[1] ?? '') . $translations[$text] . ($parts[3] ?? '') . '<';
+            }
+            if (preg_match('/^(\s*)(\d+)\s+hari(\s*)$/u', $matches[1], $days)) {
+                return '>' . $days[1] . $days[2] . ' days' . $days[3] . '<';
+            }
+            return $matches[0];
+        }, $html);
+    }
+
     private function _report_row($id_siswa, $tasm)
     {
         return $this->db->get_where('t_rapor', [
@@ -3567,8 +3672,8 @@ class Cetak_raport extends CI_Controller
 
         $safeName = $this->_safe($rapor->nama);
         $safeKelas = $this->_safe($rapor->kelas);
-        // The v2 filename deliberately bypasses legacy PDFs which may contain a truncated name.
-        $filename = "{$rapor->id_siswa}-{$tasm}-v2-{$safeName}-{$safeKelas}.pdf";
+        // The versioned filename bypasses stale PDFs generated from older report text.
+        $filename = "{$rapor->id_siswa}-{$tasm}-v3-{$safeName}-{$safeKelas}.pdf";
         $pdf_path = rtrim($this->CACHE_BASE, '/\\') . DIRECTORY_SEPARATOR . $filename;
 
         if (is_file($pdf_path) && filesize($pdf_path) > 5) {
@@ -3593,6 +3698,7 @@ class Cetak_raport extends CI_Controller
             $this->load->view('cetak_fix_diknas_ikm', $rapor);
         }
         $html = ob_get_clean();
+        $html = $this->_translate_report_html_to_english($html);
 
         $response = $this->_generate_remote_pdf($html, $filename);
         if ($response['http_code'] != 200) {
