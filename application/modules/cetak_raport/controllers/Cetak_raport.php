@@ -173,6 +173,8 @@ class Cetak_raport extends CI_Controller
                                     WHERE a.id = $id_siswa AND b.ta = '" . $d['ta'] . "'")->row_array();
 
         $d['det_siswa'] = $siswa;
+        $id_kelas = (int) ($siswa['idkelas'] ?? 0);
+        $class_filter = $id_kelas > 0 ? " AND b.id_kelas = " . $id_kelas : "";
 
         $d['wali_kelas'] = $this->db->query("SELECT 
                                 a.*, b.nama nmguru, b.nip, 
@@ -190,22 +192,23 @@ class Cetak_raport extends CI_Controller
                                     INNER JOIN m_mapel c ON b.id_mapel = c.id
                                     INNER JOIN t_mapel_kd d ON a.id_mapel_kd = d.id
                                     WHERE a.id_siswa = $id_siswa
-                                    AND a.tasm = '" . $tasm . "'")->result_array();
+                                    AND a.tasm = '" . $tasm . "'" . $class_filter)->result_array();
 
         $ambil_uts = $this->db->query("SELECT 
                         c.id idmapel, c.kkm, c.lang, a.tasm, c.kd_singkat, a.jenis, a.catatan, a.nilai as nilai
                         FROM t_nilai a
+                        INNER JOIN t_guru_mapel b ON a.id_guru_mapel = b.id
                         INNER JOIN m_mapel c ON a.id_mapel_kd = c.id
                         WHERE a.id_siswa = $id_siswa
                         AND a.tasm = '" . $tasm . "'
-                        AND a.jenis IN ('t', 'a', 'p', 'b', 'c')")->result_array();
+                        AND a.jenis IN ('t', 'a', 'p', 'b', 'c')" . $class_filter)->result_array();
 
         $ambil_np_submp = $this->db->query("SELECT 
                                     b.id_mapel, c.kd_singkat
                                     FROM t_nilai a
                                     INNER JOIN t_guru_mapel b ON a.id_guru_mapel = b.id
                                     INNER JOIN m_mapel c ON b.id_mapel = c.id
-                                    WHERE a.id_siswa = $id_siswa AND a.tasm = '" . $tasm . "'
+                                    WHERE a.id_siswa = $id_siswa AND a.tasm = '" . $tasm . "'" . $class_filter . "
                                     GROUP BY b.id_mapel")->result_array();
 
         $array1 = array();
@@ -355,14 +358,15 @@ class Cetak_raport extends CI_Controller
                                     INNER JOIN m_mapel c ON b.id_mapel = c.id
                                     INNER JOIN t_mapel_kd d ON a.id_mapel_kd = d.id
                                     WHERE a.id_siswa = $id_siswa
-                                    AND a.tasm = '" . $tasm . "' AND a.nilai != 0")->result_array();
+                                    AND a.tasm = '" . $tasm . "' AND a.nilai != 0" . $class_filter)->result_array();
         $ambil_nkuts = $this->db->query("SELECT 
                         c.id idmapel, c.kkm, c.lang, a.tasm, c.kd_singkat, a.jenis, a.catatan, a.nilai as nilai
                         FROM t_nilai_ket a
+                        INNER JOIN t_guru_mapel b ON a.id_guru_mapel = b.id
                         INNER JOIN m_mapel c ON a.id_mapel_kd = c.id
                         WHERE a.id_siswa = $id_siswa
                         AND a.tasm = '" . $tasm . "'
-                        AND a.jenis IN ('t', 'a', 'p', 'b', 'c')")->result_array();
+                        AND a.jenis IN ('t', 'a', 'p', 'b', 'c')" . $class_filter)->result_array();
 
         //echo var_dump($ambil_nk);
         //ambil id mapel, kode singkat
@@ -371,7 +375,7 @@ class Cetak_raport extends CI_Controller
                                     FROM t_nilai_ket a
                                     INNER JOIN t_guru_mapel b ON a.id_guru_mapel = b.id
                                     INNER JOIN m_mapel c ON b.id_mapel = c.id
-                                    WHERE a.id_siswa = $id_siswa AND a.tasm = '" . $tasm . "'
+                                    WHERE a.id_siswa = $id_siswa AND a.tasm = '" . $tasm . "'" . $class_filter . "
                                     GROUP BY b.id_mapel")->result_array();
         //echo j($ambil_nk_submk);
 
@@ -1008,6 +1012,8 @@ class Cetak_raport extends CI_Controller
 
         $d['det_siswa'] = $siswa;
         $tingkat = $siswa['tingkat'];
+        $id_kelas = (int) ($siswa['idkelas'] ?? 0);
+        $class_filter = $id_kelas > 0 ? " AND b.id_kelas = " . $id_kelas : "";
 
         $d['det_raport'] = $this->db->query("SELECT * FROM tahun WHERE tahun = $tasm")->row();
         $jenis_rapor = getJenisRaport($d['det_raport']->id, $tingkat);
@@ -1031,22 +1037,23 @@ class Cetak_raport extends CI_Controller
                                 INNER JOIN t_mapel_kd d ON a.id_mapel_kd = d.id
                                 WHERE a.id_siswa = $id_siswa
                                 AND a.tasm = '" . $tasm . "'
-                                AND a.nilai != 0
+                                AND a.nilai != 0" . $class_filter . "
                                 ")->result_array();
         $ambil_uts = $this->db->query("SELECT 
                         c.id idmapel, c.kkm, c.lang, a.tasm, c.kd_singkat, a.jenis, a.catatan, a.nilai as nilai
                         FROM t_nilai a
+                        INNER JOIN t_guru_mapel b ON a.id_guru_mapel = b.id
                         INNER JOIN m_mapel c ON a.id_mapel_kd = c.id
                         WHERE a.id_siswa = $id_siswa
                         AND a.tasm = '" . $tasm . "'
-                        AND a.jenis IN ('t', 'a', 'p', 'b', 'c')
+                        AND a.jenis IN ('t', 'a', 'p', 'b', 'c')" . $class_filter . "
         ")->result_array();
         $ambil_np_submp = $this->db->query("SELECT 
                                     b.id_mapel, c.kd_singkat
                                     FROM t_nilai a
                                     INNER JOIN t_guru_mapel b ON a.id_guru_mapel = b.id
                                     INNER JOIN m_mapel c ON b.id_mapel = c.id
-                                    WHERE a.id_siswa = $id_siswa AND a.tasm = '" . $tasm . "'
+                                    WHERE a.id_siswa = $id_siswa AND a.tasm = '" . $tasm . "'" . $class_filter . "
                                     GROUP BY b.id_mapel")->result_array();
 
         $array1 = array();
@@ -1203,14 +1210,15 @@ class Cetak_raport extends CI_Controller
                                 INNER JOIN m_mapel c ON b.id_mapel = c.id
                                 INNER JOIN t_mapel_kd d ON a.id_mapel_kd = d.id
                                 WHERE a.id_siswa = $id_siswa
-                                AND a.tasm = '" . $tasm . "' AND a.nilai != 0")->result_array();
+                                AND a.tasm = '" . $tasm . "' AND a.nilai != 0" . $class_filter)->result_array();
         $ambil_nkuts = $this->db->query("SELECT 
                                 c.id idmapel, c.kkm, c.lang, a.tasm, c.kd_singkat, a.jenis, a.catatan, a.nilai as nilai
                                 FROM t_nilai_ket a
+                                INNER JOIN t_guru_mapel b ON a.id_guru_mapel = b.id
                                 INNER JOIN m_mapel c ON a.id_mapel_kd = c.id
                                 WHERE a.id_siswa = $id_siswa
                                 AND a.tasm = '" . $tasm . "'
-                                AND a.jenis IN ('t', 'a', 'p', 'b', 'c')
+                                AND a.jenis IN ('t', 'a', 'p', 'b', 'c')" . $class_filter . "
                                 ")->result_array();
         //echo var_dump($ambil_nk);
         //ambil id mapel, kode singkat
@@ -1219,7 +1227,7 @@ class Cetak_raport extends CI_Controller
                                     FROM t_nilai_ket a
                                     INNER JOIN t_guru_mapel b ON a.id_guru_mapel = b.id
                                     INNER JOIN m_mapel c ON b.id_mapel = c.id
-                                    WHERE a.id_siswa = $id_siswa AND a.tasm = '" . $tasm . "'
+                                    WHERE a.id_siswa = $id_siswa AND a.tasm = '" . $tasm . "'" . $class_filter . "
                                     GROUP BY b.id_mapel")->result_array();
         //echo j($ambil_nk_submk);
 
@@ -3239,7 +3247,7 @@ class Cetak_raport extends CI_Controller
             $id_kelas = $s_obj->id_kelas ?? null;
         }
 
-        $array1 = $this->mapping_nilai($table, $id_siswa, $tasm);
+        $array1 = $this->mapping_nilai($table, $id_siswa, $tasm, $id_kelas);
         $nilai_pengetahuan = [];
         foreach ($array1 as $k) {
             $lang_mapel = $this->_subject_language($k['lang'] ?? 'id');
@@ -3332,12 +3340,12 @@ class Cetak_raport extends CI_Controller
         return $nilai_pengetahuan;
     }
 
-    function mapping_nilai($table, $id_siswa, $tasm)
+    function mapping_nilai($table, $id_siswa, $tasm, $id_kelas = null)
     {
         $array1 = [];
         $ambil_np_submp = get_nilai_sub($table, $id_siswa, $tasm);
-        $ambil_np = get_nilai_utama($table, $id_siswa, $tasm);
-        $ambil_uts = get_nilai_uts($table, $id_siswa, $tasm);
+        $ambil_np = get_nilai_utama($table, $id_siswa, $tasm, false, $id_kelas);
+        $ambil_uts = get_nilai_uts($table, $id_siswa, $tasm, false, $id_kelas);
 
         foreach ($ambil_np_submp as $a1) {
             $mapel = $this->db->get_where('m_mapel', ['id' => $a1['id_mapel']])->row();
@@ -3407,7 +3415,7 @@ class Cetak_raport extends CI_Controller
             $id_kelas = $s_obj->id_kelas ?? null;
         }
 
-        $array2 = $this->mapping_nilai_keterampilan($table, $id_siswa, $tasm);
+        $array2 = $this->mapping_nilai_keterampilan($table, $id_siswa, $tasm, $id_kelas);
         $nilai_keterampilan = array();
         foreach ($array2 as $k) {
             $lang_mapel = $this->_subject_language($k['lang'] ?? 'id');
@@ -3482,12 +3490,12 @@ class Cetak_raport extends CI_Controller
         return $nilai_keterampilan;
     }
 
-    function mapping_nilai_keterampilan($table, $id_siswa, $tasm)
+    function mapping_nilai_keterampilan($table, $id_siswa, $tasm, $id_kelas = null)
     {
         $array1 = [];
         $ambil_np_submp = get_nilai_sub($table, $id_siswa, $tasm);
-        $ambil_np = get_nilai_utama($table, $id_siswa, $tasm);
-        $ambil_uts = get_nilai_uts($table, $id_siswa, $tasm);
+        $ambil_np = get_nilai_utama($table, $id_siswa, $tasm, false, $id_kelas);
+        $ambil_uts = get_nilai_uts($table, $id_siswa, $tasm, false, $id_kelas);
 
         foreach ($ambil_np_submp as $a1) {
             $mapel = $this->db->get_where('m_mapel', ['id' => $a1['id_mapel']])->row();
